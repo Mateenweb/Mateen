@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8"/>
+<link rel="icon" type="image/x-icon" href="../favicon.ico"/>
+<meta content="width=device-width,initial-scale=1.0" name="viewport"/>
+<title>المسار المسجّل — متين العلمي</title>
+<link href="../libs/tabler-icons/tabler-icons.min.css" rel="stylesheet"/>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet"/>
+<link href="../css/shared.css" rel="stylesheet"/>
+<link href="../css/mobile.css" rel="stylesheet"/>
+<link href="../css/responsive-fix.css" rel="stylesheet"/>
+<link href="../css/islamic.css" rel="stylesheet"/>
+<meta name="theme-color" content="#1a4a2e">
+<style>
+  .tk-wrap{max-width:920px;margin:0 auto;padding:20px 16px 60px}
+  .tk-card{background:#fff;border:1px solid #e6e0d0;border-radius:16px;padding:16px 18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .tk-card h3{margin:0 0 6px;font-size:18px;color:var(--green-dark,#1a4a2e)}
+  .tk-sub{color:#6b7280;font-size:13px}
+  .tk-bar{height:10px;border-radius:8px;background:#ece7d8;overflow:hidden;margin:10px 0 4px}
+  .tk-bar>i{display:block;height:100%;background:var(--gold,#c9a24b);transition:width .4s}
+  .tk-lesson{display:flex;gap:12px;align-items:flex-start}
+  .tk-num{flex:0 0 38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;background:#f3efe2;color:var(--green-dark,#1a4a2e)}
+  .tk-lesson.done .tk-num{background:#1e8449;color:#fff}
+  .tk-lesson.locked{opacity:.65}
+  .tk-body{flex:1;min-width:0}
+  .tk-badge{display:inline-block;font-size:11px;padding:2px 9px;border-radius:10px;background:#f1f5f9;color:#475569;margin-inline-start:6px}
+  .tk-badge.ok{background:#e7f6ec;color:#1e8449}
+  .tk-badge.lock{background:#fdf0e6;color:#b45309}
+  .tk-btn{border:0;border-radius:10px;padding:7px 14px;font-size:13px;cursor:pointer;background:var(--green-dark,#1a4a2e);color:#fff;text-decoration:none;display:inline-block}
+  .tk-btn.alt{background:#f3efe2;color:var(--green-dark,#1a4a2e)}
+  .tk-btn.danger{background:#fdecea;color:#b42318}
+  .tk-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .tk-form input,.tk-form select,.tk-form textarea{width:100%;padding:8px 10px;border:1px solid #d8d2c0;border-radius:10px;margin-bottom:8px;font-family:inherit}
+  .tk-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media(max-width:600px){.tk-row{grid-template-columns:1fr}}
+  .tk-empty{text-align:center;color:#6b7280;padding:30px}
+  table.tk-t{width:100%;font-size:13px;border-collapse:collapse}
+  table.tk-t td,table.tk-t th{padding:6px 8px;border-bottom:1px solid #eee;text-align:right}
+</style>
+</head>
+<body>
+<div class="basmala-bar"><span class="bsm-ornament">❦</span>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ<span class="bsm-ornament">❦</span></div>
+<div id="nav-placeholder"></div>
+
+<div class="page-hero">
+  <div class="hero-badge">🎧 المسار المسجّل</div>
+  <h1>المسار المسجّل</h1>
+  <p>محاضرات مسجّلة بجدول زمني، تُفتح بالترتيب بعد إتمام السابقة</p>
+</div>
+
+<div class="tk-wrap" id="app"><div class="tk-empty">جارٍ التحميل…</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script src="../js/nav.js"></script>
+<script type="module" src="../js/track.js"></script>
+<script type="module" src="../js/notifications.js"></script>
+<script src="../js/sw-register.js"></script>
+</body>
+</html>
