@@ -66,7 +66,7 @@ function _navIsLoggedIn() {
 }
 
 // Auto-run if nav-placeholder exists and renderNav isn't called manually
-document.async function _addAdminBtn() {
+async function _addAdminBtn() {
   const page = location.pathname.split('/').pop() || 'home.html';
   if (page !== 'home.html' && page !== '') return;
   try {
