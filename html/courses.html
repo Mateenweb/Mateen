@@ -104,6 +104,7 @@
 
 <!-- MAIN -->
 <div class="main-wrap">
+  <div id="levelBar" style="display:none;gap:10px;flex-wrap:wrap;margin-bottom:18px"></div>
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
     <div>
       <div class="section-title">المواد الدراسية</div>
@@ -154,6 +155,19 @@
                 <option>الحديث</option><option>مقرأة متين</option><option>السيرة النبوية</option>
                 <option>التجويد والتلاوة</option><option>النحو</option><option>أخرى</option>
               </select>
+            </div>
+            <div style="display:flex;gap:10px;">
+              <div style="flex:1;min-width:0">
+                <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">المستوى</label>
+                <select id="newCourseLevel" onchange="this.dataset.touched=1;updateLectureOptions()" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box">
+                  <option value="1">المستوى الأول</option><option value="2" selected>المستوى الثاني</option>
+                  <option value="3">المستوى الثالث</option><option value="4">المستوى الرابع</option>
+                </select>
+              </div>
+              <div style="flex:1;min-width:0">
+                <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">موعد الإتاحة (اختياري)</label>
+                <input id="newCourseRelease" type="datetime-local" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"/>
+              </div>
             </div>
             <div style="display:flex;gap:10px;">
               <div style="flex:1;min-width:0">
@@ -767,6 +781,19 @@
         <div>
           <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">ملاحظات (اختياري)</label>
           <textarea id="editCourseNotes" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;resize:vertical;height:80px;"></textarea>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <div style="flex:1;min-width:0">
+            <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">المستوى</label>
+            <select id="editCourseLevel" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box">
+              <option value="1">المستوى الأول</option><option value="2">المستوى الثاني</option>
+              <option value="3">المستوى الثالث</option><option value="4">المستوى الرابع</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:0">
+            <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">موعد الإتاحة</label>
+            <input id="editCourseRelease" type="datetime-local" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"/>
+          </div>
         </div>
         <div id="editCourseErr" style="display:none;color:#c0392b;font-size:13px;"></div>
         <button id="editCourseSubmit" onclick="window.submitEditCourse()" style="background:var(--green-dark);color:white;border:none;padding:12px;border-radius:10px;font-family:inherit;font-size:15px;cursor:pointer;font-weight:700;">

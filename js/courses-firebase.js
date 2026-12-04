@@ -47,9 +47,166 @@ async function seedSubjects() {
 }
 seedSubjects().catch(e => console.warn('[Seed] خطأ:', e));
 
-let allMats = [];
+let allMats = [];          // المحتوى الظاهر فعلاً للمستوى النشط (بعد الفلترة والجدولة)
+let rawMats = [];          // كل المحتوى من Firestore
 let currentUserRole = null;
 let currentUserSubjects = [];
+
+// ═══════════ المستويات ═══════════
+const LEVELS = [
+  { n: 1, name: 'المستوى الأول' }, { n: 2, name: 'المستوى الثاني' },
+  { n: 3, name: 'المستوى الثالث' }, { n: 4, name: 'المستوى الرابع' }
+];
+let activeLevel = 2;
+let userLevelAccess = null;     // { "2": "full" | "scheduled" }  (المستوى غير الموجود = مخفي)
+let doneLectures = new Set();   // مفاتيح المحاضرات المنتهية (للوضع المجدول)
+let unlockedLectures = new Set(); // محاضرات فتحتها الإدارة يدوياً لهذه الطالبة: "المادة|المستوى|رقم"
+let schedulesById = {};         // جداول الإتاحة المرتبطة بحسابها
+const matLevel = m => Number(m.level ?? 2);       // المحتوى القديم بدون level = المستوى الثاني
+const isStaffRole = () => ['admin', 'supervisor', 'support', 'teacher'].includes(currentUserRole);
+const lectureKey = m => `${m.course}|${matLevel(m)}|${m.lectureNumber}`;
+// الإعداد يُقبل بصيغتين: نص ('full' | 'scheduled') أو كائن { mode, scheduleId, subjects }
+function normAccess(v) {
+  if (v === 'full' || v === 'scheduled') return { mode: v, scheduleId: null, subjects: null };
+  if (v && typeof v === 'object' && (v.mode === 'full' || v.mode === 'scheduled')) {
+    return { mode: v.mode, scheduleId: v.scheduleId || null, subjects: Array.isArray(v.subjects) ? v.subjects : null };
+  }
+  return null;   // مخفي
+}
+function accessFor(n) {
+  if (isStaffRole()) return { mode: 'full', scheduleId: null, subjects: null };
+  return normAccess((userLevelAccess || { '2': 'full' })[n]);
+}
+function allowedLevels() {
+  if (!currentUserRole) return [];
+  if (isStaffRole()) return [1, 2, 3, 4];
+  return [1, 2, 3, 4].filter(n => accessFor(n));
+}
+function levelMode(n) { return accessFor(n)?.mode || null; }
+const isScheduledView = () => !isStaffRole() && levelMode(activeLevel) === 'scheduled';
+const fmtDT = ms => new Date(ms).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+
+// الجدولة: المحاضرة تُفتح عند حلول موعدها (من جدول الطالبة، وإلا من موعد المحتوى نفسه)
+// + بعد إنهاء كل المحاضرات الأقدم منها (لو الجدول "بالترتيب")، إلا لو فتحتها الإدارة يدوياً.
+function applySchedule(list) {
+  const now = Date.now();
+  const acc = accessFor(activeLevel) || {};
+  const sched = acc.scheduleId ? schedulesById[acc.scheduleId] : null;
+  const sequential = sched ? sched.sequential !== false : true;
+  const schedMap = {};
+  (sched?.items || []).forEach(it => { if (it && it.at) schedMap[`${it.course}|${it.lecture}`] = Number(it.at); });
+  const lock = (m, why) => ({ ...m, url: '', notes: '', assignment: null, locked: true, lockReason: why });
+  const minRel = arr => { const v = arr.map(m => m.releaseAt).filter(Boolean); return v.length ? Math.min(...v) : null; };
+  const out = [];
+  [...new Set(list.map(m => m.course))].forEach(course => {
+    const mats = list.filter(m => m.course === course);
+    const nums = [...new Set(mats.filter(m => m.lectureNumber != null).map(m => m.lectureNumber))].sort((a, b) => a - b);
+    const why = {};
+    nums.forEach((n, i) => {
+      if (unlockedLectures.has(`${course}|${activeLevel}|${n}`)) return;     // فتح يدوي
+      const rel = schedMap[`${course}|${n}`] ?? minRel(mats.filter(m => m.lectureNumber === n));
+      const prevDone = !sequential || nums.slice(0, i).every(p =>
+        doneLectures.has(`${course}|${activeLevel}|${p}`) || unlockedLectures.has(`${course}|${activeLevel}|${p}`));
+      if (!prevDone) why[n] = 'أكملي المحاضرة السابقة أولاً';
+      else if (rel != null && rel > now) why[n] = `تُفتح في ${fmtDT(rel)}`;
+    });
+    mats.forEach(m => {
+      if (m.lectureNumber != null) out.push(why[m.lectureNumber] ? lock(m, why[m.lectureNumber]) : m);
+      else out.push(m.releaseAt && m.releaseAt > now ? lock(m, `تُفتح في ${fmtDT(m.releaseAt)}`) : m);
+    });
+  });
+  return out;
+}
+
+function recompute() {
+  const levels = allowedLevels();
+  if (levels.length && !levels.includes(activeLevel)) activeLevel = levels[0];
+  let list = rawMats.filter(m => matLevel(m) === activeLevel);
+  if (currentUserRole && !isStaffRole()) {
+    const acc = accessFor(activeLevel);
+    if (!acc) list = [];
+    else {
+      if (acc.subjects) list = list.filter(m => acc.subjects.includes(m.course));   // المواد المسموحة لها فقط
+      if (acc.mode === 'scheduled') list = applySchedule(list);
+    }
+  }
+  allMats = list;
+  renderLevelBar();
+}
+
+function renderLevelBar() {
+  const bar = document.getElementById('levelBar');
+  if (!bar) return;
+  const levels = allowedLevels();
+  const name = (LEVELS.find(l => l.n === activeLevel) || LEVELS[1]).name;
+  const badge = document.querySelector('.page-hero .hero-badge');
+  if (badge) badge.textContent = '📚 ' + name;
+  document.querySelectorAll('.modal-subtitle').forEach(el => {
+    el.textContent = el.textContent.replace(/المستوى (الأول|الثاني|الثالث|الرابع)/, name);
+  });
+  const sel = document.getElementById('newCourseLevel');
+  if (sel && !sel.dataset.touched) sel.value = String(activeLevel);
+  if (!levels.length) { bar.style.display = 'none'; return; }
+  bar.style.display = 'flex';
+  bar.innerHTML = levels.map(n => {
+    const l = LEVELS.find(x => x.n === n);
+    const m = levelMode(n);
+    const tag = !isStaffRole() && m === 'scheduled' ? ' <span style="font-size:10px;opacity:.8">🗓️ مجدول</span>' : '';
+    return `<button type="button" onclick="setActiveLevel(${n})"
+      style="padding:9px 18px;border-radius:12px;border:1.5px solid var(--green-dark);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;
+      background:${n === activeLevel ? 'var(--green-dark)' : 'transparent'};color:${n === activeLevel ? '#fff' : 'var(--green-dark)'}">${l.name}${tag}</button>`;
+  }).join('') + (currentUserRole === 'admin' ? `
+    <button type="button" onclick="copyMatsToAllLevels()" title="نسخ المحتوى الحالي لباقي المستويات"
+      style="padding:9px 14px;border-radius:12px;border:1.5px dashed var(--gold-dark,#b8860b);background:transparent;color:var(--gold-dark,#b8860b);font-family:inherit;font-size:12px;cursor:pointer">📋 نسخ المحتوى لكل المستويات</button>
+    <a href="schedules-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🗓️ جداول الإتاحة</a>
+    <a href="levels-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">👥 صلاحيات المستويات للطالبات</a>` : '');
+}
+
+window.setActiveLevel = n => {
+  activeLevel = n;
+  const sel = document.getElementById('newCourseLevel');
+  if (sel) { sel.value = String(n); delete sel.dataset.touched; }
+  recompute();
+  window.filterMats();
+  renderModalMats();
+};
+
+window.markLectureDone = async key => {
+  if (!auth.currentUser) return;
+  try {
+    await setDoc(doc(db, 'materialProgress', auth.currentUser.uid), { done: arrayUnion(key) }, { merge: true });
+    doneLectures.add(key);
+    recompute(); window.filterMats(); renderModalMats();
+  } catch (e) { alert('تعذّر حفظ الإنجاز، حاولي مرة أخرى'); }
+};
+
+// شارة المحاضرة (قفل / منجزة / زر إنهاء) في رأس المحاضرة
+function lectureStatusHTML(group) {
+  const m0 = group[0];
+  const stop = 'onclick="event.stopPropagation()"';
+  if (isScheduledView()) {
+    if (m0.locked) return `<span ${stop} style="font-size:11px;background:#fdf0e6;color:#b45309;padding:3px 10px;border-radius:10px">🔒 ${m0.lockReason}</span>`;
+    const key = lectureKey(m0);
+    if (doneLectures.has(key)) return `<span ${stop} style="font-size:11px;background:#e7f6ec;color:#1e8449;padding:3px 10px;border-radius:10px">✔ مكتملة</span>`;
+    return `<button type="button" onclick="event.stopPropagation();markLectureDone('${key}')" style="font-size:11px;background:var(--green-dark);color:#fff;border:0;padding:4px 12px;border-radius:10px;cursor:pointer;font-family:inherit">✔ أنهيتُ المحاضرة</button>`;
+  }
+  if (isStaffRole()) {
+    const rel = Math.min(...group.map(m => m.releaseAt).filter(Boolean), Infinity);
+    if (rel !== Infinity) return `<span ${stop} style="font-size:11px;background:#f1f5f9;color:#475569;padding:3px 10px;border-radius:10px">📅 ${fmtDT(rel)}</span>`;
+  }
+  return '';
+}
+
+function lockedCardHTML(m) {
+  return `<div style="text-decoration:none;"><div class="mat-card-item" style="opacity:.7">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:20px">🔒</span>
+      <div>
+        <div style="font-size:13px;font-weight:700;color:var(--green-dark)">${m.title}</div>
+        <div style="font-size:11px;color:#b45309;margin-top:2px">${m.lockReason || 'مغلق'}</div>
+      </div>
+    </div></div></div>`;
+}
 const MAIN_SUBJECTS = ['التفسير', 'الفقه', 'العقيدة', 'الحديث', 'مقرأة متين'];
 
 const TYPE_ICONS = {
@@ -79,6 +236,7 @@ const canEditMat = (m) => {
 };
 
 function matCardHTML(m) {
+  if (m.locked) return lockedCardHTML(m);
   const editBtns = canEditMat(m) ? `
     <div style="display:flex;gap:8px;margin-top:10px;border-top:1px solid var(--border);padding-top:10px;">
       <button onclick="event.preventDefault();event.stopPropagation();openEditModal('${m.id}')"
@@ -237,7 +395,7 @@ window.updateLectureOptions = () => {
   if (!sel) return;
 
   const nums = [...new Set(
-    allMats.filter(m => m.course === course && m.lectureNumber != null).map(m => m.lectureNumber)
+    rawMats.filter(m => m.course === course && matLevel(m) === (Number(document.getElementById('newCourseLevel')?.value) || activeLevel) && m.lectureNumber != null).map(m => m.lectureNumber)
   )].sort((a, b) => a - b);
 
   sel.innerHTML = '<option value="">بدون محاضرة محددة</option>' +
@@ -297,6 +455,7 @@ function matsGroupedHTML(mats) {
           <span style="display:flex;align-items:center;gap:6px"><i class="ti ti-bookmark"></i> المحاضرة ${n}
             <span id="lecAsgControls-${lectureId}" data-lec-asg-container="${lectureId}" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:4px"></span>
           </span>
+          ${lectureStatusHTML(group)}
           <i class="ti ti-chevron-down lec-chevron" style="transition:.2s"></i>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--beige,#faf6ee)">
@@ -503,6 +662,9 @@ window.openEditModal = (id) => {
   document.getElementById('editCourseType').value  = m.type || 'محاضرة';
   document.getElementById('editCourseUrl').value   = m.url;
   document.getElementById('editCourseNotes').value = m.notes || '';
+  const _eL = document.getElementById('editCourseLevel'); if (_eL) _eL.value = String(matLevel(m));
+  const _eR = document.getElementById('editCourseRelease');
+  if (_eR) { const d = m.releaseAt ? new Date(m.releaseAt - new Date(m.releaseAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; _eR.value = d; }
   document.getElementById('editCourseErr').style.display = 'none';
 
   // إعادة الفورم لوضع "رابط" الافتراضي (اللينك الحالي بيتعرض جاهز للتعديل)
@@ -541,7 +703,12 @@ window.submitEditCourse = async () => {
   btn.innerHTML = '<i class="ti ti-loader"></i> جاري الحفظ...';
 
   try {
-    await updateDoc(doc(db, 'materials', id), { title, course, type, url, notes });
+    const _rel = document.getElementById('editCourseRelease')?.value;
+    await updateDoc(doc(db, 'materials', id), {
+      title, course, type, url, notes,
+      level: Number(document.getElementById('editCourseLevel')?.value) || activeLevel,
+      releaseAt: _rel ? new Date(_rel).getTime() : null
+    });
     document.getElementById('editCourseModal').style.display = 'none';
   } catch(e) {
     err.style.display = 'block';
@@ -590,7 +757,9 @@ onAuthStateChanged(auth, async user => {
   if (!user) {
     currentUserRole = null;
     currentUserSubjects = [];
+    userLevelAccess = null; doneLectures = new Set(); unlockedLectures = new Set(); schedulesById = {};
     authReady = true;
+    recompute();
     window.filterMats();
     renderModalMats();
     return;
@@ -608,6 +777,18 @@ onAuthStateChanged(auth, async user => {
   } else {
     currentUserSubjects = Array.isArray(data.enrolledSubjects) ? data.enrolledSubjects : [];
   }
+
+  userLevelAccess = (data.levelAccess && typeof data.levelAccess === 'object') ? data.levelAccess : { '2': 'full' };
+  unlockedLectures = new Set(Array.isArray(data.lectureUnlocks) ? data.lectureUnlocks : []);
+  schedulesById = {};
+  for (const id of [...new Set(Object.values(userLevelAccess).map(v => v && typeof v === 'object' ? v.scheduleId : null).filter(Boolean))]) {
+    try { const sd = await getDoc(doc(db, 'schedules', id)); if (sd.exists()) schedulesById[id] = sd.data(); } catch (e) { /* يُتجاهل: نرجع لمواعيد المحتوى */ }
+  }
+  try {
+    const pg = await getDoc(doc(db, 'materialProgress', user.uid));
+    doneLectures = new Set(pg.exists() ? (pg.data().done || []) : []);
+  } catch (e) { doneLectures = new Set(); }
+  recompute();
 
   if (isAdmin()) {
     const btns = document.getElementById('adminBtns');
@@ -711,12 +892,14 @@ window.submitNewCourse = async () => {
     await addDoc(collection(db, 'materials'), {
       title: finalTitle, course, type, url, notes,
       ...(lectureNumber != null ? { lectureNumber } : {}),
+      level: Number(document.getElementById('newCourseLevel')?.value) || activeLevel,
+      ...(document.getElementById('newCourseRelease')?.value ? { releaseAt: new Date(document.getElementById('newCourseRelease').value).getTime() } : {}),
       addedAt: Date.now(),
       addedBy: auth.currentUser.email,
     });
 
     // reset all fields
-    ['newCourseTitle','newCourseCat','newCourseUrl','newCourseNotes','newCourseLecture','newLectureNumInput'].forEach(id => {
+    ['newCourseTitle','newCourseCat','newCourseUrl','newCourseNotes','newCourseLecture','newLectureNumInput','newCourseRelease'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
@@ -746,7 +929,8 @@ let authReady = false;
 let pendingRender = false;
 
 onSnapshot(query(collection(db, 'materials'), orderBy('addedAt', 'desc')), snap => {
-  allMats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  rawMats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  recompute();
   if (authReady) {
     window.filterMats();
     renderModalMats();
@@ -1199,3 +1383,28 @@ document.addEventListener('DOMContentLoaded', () => {
   const typeSelect = document.getElementById('newCourseType');
   if (typeSelect) typeSelect.addEventListener('change', () => onCourseTypeChange(typeSelect));
 });
+
+
+// ═══════════ نسخ المحتوى الحالي لكل المستويات (للإدارة، مرة واحدة) ═══════════
+window.copyMatsToAllLevels = async () => {
+  if (currentUserRole !== 'admin') return;
+  try {
+    // نقرأ البيانات طازجة من Firestore حتى لا يتكرر النسخ لو ضُغط الزر مرتين
+    const snap = await getDocs(collection(db, 'materials'));
+    const all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const legacy = all.filter(m => m.level == null && !m.copiedFrom);   // المحتوى القديم فقط (بدون مستوى)
+    if (!legacy.length) { alert('لا يوجد محتوى قديم يحتاج نسخاً (كل المحتوى له مستوى بالفعل).'); return; }
+    if (!confirm(`سيتم اعتبار ${legacy.length} عنصر قديم للمستوى الثاني، ونسخه للمستويات الأول والثالث والرابع. الواجبات المنفصلة لن تُنسخ. متابعة؟`)) return;
+    let created = 0;
+    for (const m of legacy) {
+      const { id, ...data } = m;
+      for (const L of [1, 3, 4]) {
+        if (all.some(x => x.copiedFrom === id && Number(x.level) === L)) continue;
+        await addDoc(collection(db, 'materials'), { ...data, level: L, copiedFrom: id, addedAt: Date.now() });
+        created++;
+      }
+      await updateDoc(doc(db, 'materials', id), { level: 2 });   // آخر خطوة: لو انقطع الاتصال يمكن إعادة المحاولة
+    }
+    alert(`تم. أُنشئت ${created} نسخة.`);
+  } catch (e) { alert('حدث خطأ أثناء النسخ، يمكنك إعادة المحاولة: ' + e.message); }
+};
