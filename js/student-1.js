@@ -12,6 +12,8 @@ import { getAuth, onAuthStateChanged, signOut,
 import { FIREBASE_CONFIG } from './config.js';
 import { loadSubjectsFor } from './subjects.js';
 import { effectiveRole, mountTestModeSwitcher } from './test-mode.js';
+import { loadAttendanceSchedule, applyScheduleTo, saveAttendanceSession } from './attendance-schedule.js';
+import { enhanceDateInput } from './dual-date-picker.js';
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 let _isAdmin = false;
@@ -238,8 +240,18 @@ const DAY_SUBJECTS_MAP = {
   'الأربعاء': ['الفقه', 'الحديث', 'مقرأة متين'],
   'الخميس':   ['التفسير', 'العقيدة', 'مقرأة متين'],
 };
+// الجدول بتتحكم فيه الإدارة (attendanceConfig/weekly)؛ الافتراضي فوق بيفضل لو مفيش جدول محفوظ
+let attAllSubjects = ['التفسير', 'الفقه', 'العقيدة', 'الحديث', 'مقرأة متين'];
+// المواد المجدولة لليوم (بتتسجل "حاضرة" تلقائياً)
+function getScheduledSubjects(day) { return DAY_SUBJECTS_MAP[day] || []; }
+// كل المواد، والمجدولة لليوم أولاً — الباقي متاح للتسجيل لو احتاجته المشرفة
 function getSupervisorSubjects(day) {
-  return DAY_SUBJECTS_MAP[day] || ['التفسير', 'الفقه', 'العقيدة', 'الحديث', 'مقرأة متين'];
+  return [...new Set([...getScheduledSubjects(day), ...attAllSubjects])];
+}
+// "كل حاضرة / كل غائبة / كل بعذر" بتشمل مواد اليوم المجدولة بس (أو كل المواد لو اليوم مالوش جدول)
+function getBulkSubjects(day) {
+  const s = getScheduledSubjects(day);
+  return s.length ? s : getSupervisorSubjects(day);
 }
 
 function setupSupervisorAttendance(studentId) {
@@ -262,6 +274,8 @@ function setupSupervisorAttendance(studentId) {
   const todayISO = new Date().toISOString().split('T')[0];
   dateInput.value = todayISO;
   updateDayFromDate(todayISO);
+  enhanceDateInput(dateInput);                 // اختيار التاريخ ميلادي أو هجري
+  dateInput._dualPicker?.refresh();
 
   // When تغيري التاريخ — اسم اليوم يتحدث تلقائياً
   dateInput.addEventListener('change', () => {
@@ -273,8 +287,22 @@ function setupSupervisorAttendance(studentId) {
   const subjState = {};
   getSupervisorSubjects(dayInput.value).forEach(s => subjState[s] = null);
 
+  // تحميل جدول الإدارة والمواد المتاحة للحضور ثم إعادة الرسم
+  Promise.all([
+    loadAttendanceSchedule(db),
+    loadSubjectsFor('inAttendance').catch(() => null),
+  ]).then(([days, list]) => {
+    if (days && Object.keys(days).length) applyScheduleTo(DAY_SUBJECTS_MAP, days);
+    if (list && list.length) attAllSubjects = list;
+    // نبدأ من جديد بناءً على جدول الإدارة: المجدول حاضرة، والباقي غير مسجّل
+    Object.keys(subjState).forEach(k => { subjState[k] = null; });
+    getSupervisorSubjects(dayInput.value).forEach(s => { subjState[s] = null; });
+    getScheduledSubjects(dayInput.value).forEach(s => { subjState[s] = 'present'; });
+    renderSubjRow();
+  });
+
   function renderSubjRow() {
-    const todaySubjs = getSupervisorSubjects(dayInput.value);
+    const todaySubjs = getBulkSubjects(dayInput.value);
     const allPresent = todaySubjs.every(s => subjState[s] === 'present');
     const allAbsent  = todaySubjs.every(s => subjState[s] === 'absent');
     const allExcused = todaySubjs.every(s => subjState[s] === 'excused');
@@ -292,9 +320,13 @@ function setupSupervisorAttendance(studentId) {
         <button type="button" onclick="setAllSubj('absent')"   style="${btnStyle(allAbsent,'#c0392b')}">✗ كل غائبة</button>
         <button type="button" onclick="setAllSubj('excused')"  style="${btnStyle(allExcused,'#b8860b')}">~ كل بعذر</button>
       </div>
-      ${getSupervisorSubjects(dayInput.value).map(s => `
+      ${getSupervisorSubjects(dayInput.value).map((s, i, arr) => {
+        const sched = getScheduledSubjects(dayInput.value);
+        const isSched = sched.includes(s);
+        const firstOther = !isSched && sched.length > 0 && (i === 0 || sched.includes(arr[i - 1]));
+        return `${firstOther ? '<div style="font-size:11px;color:var(--text-mid);padding:8px 0 2px">مواد أخرى (اختياري)</div>' : ''}
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">
-        <span style="font-size:13px;font-weight:600;min-width:50px">${s}</span>
+        <span style="font-size:13px;font-weight:${isSched ? '700' : '500'};min-width:50px">${isSched ? '📅 ' : ''}${s}</span>
         <div style="display:flex;gap:5px">
           <button type="button" data-subj="${s}" data-val="present"
             style="padding:4px 10px;font-size:11px;border-radius:6px;cursor:pointer;font-family:inherit;
@@ -312,17 +344,18 @@ function setupSupervisorAttendance(studentId) {
               background:${subjState[s]==='excused' ? '#b8860b' : 'transparent'};
               color:${subjState[s]==='excused' ? '#fff' : '#b8860b'};">بعذر</button>
         </div>
-      </div>`).join('')}`;
+      </div>`;
+      }).join('')}`;
 
     subjWrap.querySelectorAll('button[data-subj]').forEach(btn => {
       btn.onclick = () => { subjState[btn.dataset.subj] = btn.dataset.val; renderSubjRow(); };
     });
   }
 
-  window.setAllSubj = (val) => { getSupervisorSubjects(dayInput.value).forEach(s => subjState[s] = val); renderSubjRow(); };
+  window.setAllSubj = (val) => { getBulkSubjects(dayInput.value).forEach(s => subjState[s] = val); renderSubjRow(); };
 
-  // افتراضياً: كل Subjects حاضرة
-  getSupervisorSubjects(dayInput.value).forEach(s => subjState[s] = 'present');
+  // افتراضياً: مواد اليوم المجدولة حاضرة، والباقي غير مسجّل لحد ما تحدديه المشرفة
+  getScheduledSubjects(dayInput.value).forEach(s => subjState[s] = 'present');
   renderSubjRow();
 
   toggleBtn.onclick = () => {
@@ -336,6 +369,7 @@ function setupSupervisorAttendance(studentId) {
     const subjects = {};
     getSupervisorSubjects(dayInput.value).forEach(s => { if (subjState[s]) subjects[s] = subjState[s]; });
 
+    if (!dateInput.value) { alert('اختاري التاريخ أولاً'); return; }
     if (!Object.keys(subjects).length) {
       alert('حددي حضور أو غياب لمادة واحدة على الأقل');
       return;
@@ -343,12 +377,12 @@ function setupSupervisorAttendance(studentId) {
 
     try {
       const lateMinutes = parseInt(document.getElementById('sessLateMinutes')?.value, 10) || 0;
-      await addDoc(collection(db, 'students', studentId, 'sessions'), {
+      // لو في حضور مسجل لنفس التاريخ (من مشرفة أو من الإدارة) بيتدمج فيه بدل ما يتكرر
+      await saveAttendanceSession(db, studentId, {
         date: dateInput.value,
         day:  dayInput.value,
         subjects,
         lateMinutes,
-        createdAt: serverTimestamp(),
       });
       form.style.display = 'none';
       getSupervisorSubjects(dayInput.value).forEach(s => subjState[s] = null);
