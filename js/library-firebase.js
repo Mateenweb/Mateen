@@ -20,6 +20,22 @@ let allLibExtra = {};   // الأقسام المسطّحة (كروت) { enrichme
 // allGroups: حاويات (courses/rawdat) — كل حاوية عندها موادها في libraryMaterials عبر matsField، انظر GROUP_CONFIG تحت
 
 const isAdmin = () => currentRole === 'admin' || currentRole === 'supervisor';
+// المشرفة: تضيف محتوى فقط، ولا تشاهد المحتوى الموجود (القواعد بتمنع القراءة كمان)
+const isSupervisor = () => currentRole === 'supervisor';
+// تعديل وحذف المحتوى للإدارة فقط
+const isFullAdmin = () => currentRole === 'admin';
+// رسالة تأكيد للمشرفة بعد كل إضافة (هي لا ترى المحتوى، فبنأكد لها إن الإضافة اتحفظت)
+function notifyAdded(msg) {
+  if (!isSupervisor()) return;
+  const el = document.createElement('div');
+  el.setAttribute('role', 'status');
+  el.textContent = '✅ ' + msg;
+  el.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e8449;color:#fff;padding:12px 22px;border-radius:12px;font-size:14px;font-weight:700;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+const SUPERVISOR_NOTE = '<div class="lib-empty"><i class="ti ti-lock" style="font-size:28px;"></i><div>عرض المحتوى غير متاح لحساب المشرفة — يمكنك إضافة محتوى جديد فقط.</div></div>';
+const onDenied = name => err => console.warn(name + ' listener:', err?.code || err);
 
 window.refreshAssignmentsFor = (materialId, course) => {
   document.querySelectorAll(`[data-asg-container="${materialId}"]`).forEach(el => {
@@ -73,7 +89,7 @@ function libMatsGroupedHTML(mats, section) {
 
 // ══ رسم كارد ══
 function cardHTML(item, section) {
-  const editBtns = isAdmin() ? `
+  const editBtns = isFullAdmin() ? `
     <div style="display:flex;gap:8px;margin-top:10px;border-top:1px solid var(--border);padding-top:10px;">
       <button onclick="openEditLib('${item.id}','${section}')"
         style="flex:1;padding:6px;border:1px solid var(--green-dark);background:transparent;color:var(--green-dark);border-radius:8px;font-family:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px;">
@@ -132,7 +148,7 @@ window.renderLibMats = () => {
   const mats = filter === 'all' ? allLibMats : allLibMats.filter(m => m.course === filter);
 
   if (!mats.length) {
-    grid.innerHTML = '<div class="lib-empty"><i class="ti ti-files-off" style="font-size:28px;"></i><div>لا يوجد محتوى</div></div>';
+    grid.innerHTML = isSupervisor() ? SUPERVISOR_NOTE : '<div class="lib-empty"><i class="ti ti-files-off" style="font-size:28px;"></i><div>لا يوجد محتوى</div></div>';
   } else if (filter === 'all') {
     // مافيش تجميع بالمحاضرة لما يكون العرض "الكل" (مواد من مواد مختلفة)
     grid.innerHTML = mats.map(m => cardHTML(m, 'mateen-lib')).join('');
@@ -158,7 +174,7 @@ function renderSection(section) {
   const items = allLibExtra[section] || [];
   grid.innerHTML = items.length
     ? items.map(m => cardHTML(m, section)).join('')
-    : '<div class="lib-empty"><i class="ti ti-files-off" style="font-size:28px;"></i><div>لا يوجد محتوى بعد</div></div>';
+    : (isSupervisor() ? SUPERVISOR_NOTE : '<div class="lib-empty"><i class="ti ti-files-off" style="font-size:28px;"></i><div>لا يوجد محتوى بعد</div></div>');
 
   if (addBtn) addBtn.style.display = isAdmin() ? 'block' : 'none';
 }
@@ -215,7 +231,7 @@ function renderGroupsGrid(kind) {
   const items = allGroups[kind] || [];
   grid.innerHTML = items.length
     ? items.map(it => groupTileHTML(it, kind)).join('')
-    : `<div class="lib-empty"><i class="ti ti-files-off" style="font-size:28px;"></i><div>${cfg.emptyMsg}</div></div>`;
+    : (isSupervisor() ? SUPERVISOR_NOTE : `<div class="lib-empty"><i class="ti ti-files-off" style="font-size:28px;"></i><div>${cfg.emptyMsg}</div></div>`);
   if (addBtn) addBtn.style.display = isAdmin() ? 'block' : 'none';
 }
 
@@ -226,7 +242,7 @@ onSnapshot(query(collection(db, 'libraryMaterials'), orderBy('addedAt', 'desc'))
   allLibMats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   window.renderLibMats();
   if (window._openGroupId) window.openGroupDetailModal(window._openGroupId, window._openGroupKind, true);
-});
+}, onDenied('libraryMaterials'));
 
 // 2. الأقسام الأخرى — من libraryItems collection
 onSnapshot(query(collection(db, 'libraryItems'), orderBy('addedAt', 'desc')), snap => {
@@ -236,14 +252,14 @@ onSnapshot(query(collection(db, 'libraryItems'), orderBy('addedAt', 'desc')), sn
     if (allLibExtra[data.section] !== undefined) allLibExtra[data.section].push(data);
   });
   ['enrichment', 'podcast'].forEach(renderSection);
-});
+}, onDenied('libraryItems'));
 
 // 3. حاويات الدورات ورياض متين
 Object.keys(GROUP_CONFIG).forEach(kind => {
   onSnapshot(query(collection(db, GROUP_CONFIG[kind].collection), orderBy('addedAt', 'asc')), snap => {
     allGroups[kind] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderGroupsGrid(kind);
-  });
+  }, onDenied(kind));
 });
 
 // ══ Auth ══
@@ -333,6 +349,7 @@ window.submitNewCourseContainer = async () => {
       addedBy: auth.currentUser?.email || '',
     });
     document.getElementById('addCourseContainerModal').style.display = 'none';
+    notifyAdded('تمت الإضافة');
   } catch (e) {
     err.style.display = 'block'; err.textContent = 'حدث خطأ، حاولي مرة أخرى';
   }
@@ -371,7 +388,7 @@ window.openGroupDetailModal = (groupId, kind = 'courses', keepOpenSilent) => {
           <i class="ti ti-plus"></i> ${cfg.addContentLabel}
         </button>` : ''}
       ${matsHTML}
-      ${isAdmin() ? `
+      ${isFullAdmin() ? `
         <button onclick="confirmDeleteGroup('${groupId}','${item.name.replace(/'/g,"\\'")}','${kind}')" style="margin-top:16px;width:100%;padding:8px;border:1px solid #c0392b;background:transparent;color:#c0392b;border-radius:8px;font-family:inherit;font-size:13px;cursor:pointer">
           <i class="ti ti-trash"></i> ${cfg.deleteLabel}
         </button>` : ''}
@@ -501,6 +518,7 @@ window.submitAddLib = async () => {
       await addDoc(collection(db, 'libraryItems'), { title, type, url, notes, section, addedAt: Date.now() });
     }
     document.getElementById('addLibModal').style.display = 'none';
+    notifyAdded('تمت إضافة المحتوى');
     _libUploadedUrl = null;
     setLibSourceMode('link');
     const fdone = document.getElementById('libFileUploadDone');
