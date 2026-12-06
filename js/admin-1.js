@@ -13,6 +13,9 @@ import { fullDeleteUser } from "./delete-account.js";
 import { loadSubjectsFor } from "./subjects.js";
 import { uploadToCloudinary } from "./cloud-upload.js";
 import { effectiveRole, mountTestModeSwitcher } from "./test-mode.js";
+import { loadAttendanceSchedule, saveAttendanceSchedule, applyScheduleTo, saveAttendanceSession } from "./attendance-schedule.js";
+import { openScheduleEditor } from "./schedule-editor.js";
+import { enhanceDateInput } from "./dual-date-picker.js";
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -52,6 +55,22 @@ function normalizeDayKey(day) {
 }
 const BA_DAY_SUBJECTS_LOOKUP = {};
 Object.keys(BA_DAY_SUBJECTS).forEach(k => { BA_DAY_SUBJECTS_LOOKUP[normalizeDayKey(k)] = BA_DAY_SUBJECTS[k]; });
+let _baAttSubjects = null; // المواد المتاحة في الحضور (حسب إعداد inAttendance لكل مادة)
+// بتستبدل جدول الأيام (اللي الإدارة بتعدّله من الشاشة) في نفس الكائنات اللي باقي الكود بيقرا منها
+function applyBASchedule(days) {
+  Object.keys(BA_DAY_SUBJECTS_LOOKUP).forEach(k => delete BA_DAY_SUBJECTS_LOOKUP[k]);
+  applyScheduleTo(BA_DAY_SUBJECTS, days);
+  Object.keys(BA_DAY_SUBJECTS).forEach(k => { BA_DAY_SUBJECTS_LOOKUP[normalizeDayKey(k)] = BA_DAY_SUBJECTS[k]; });
+}
+// المواد المجدولة لليوم فقط (من غير fallback)
+function baScheduledForDay(day) { return BA_DAY_SUBJECTS_LOOKUP[normalizeDayKey(day)] || []; }
+// كل المواد المتاحة للحضور
+function baAllAttSubjects() { return (_baAttSubjects && _baAttSubjects.length) ? _baAttSubjects : _baAllSubjects; }
+// كل المواد، والمجدولة لليوم أولاً
+function baOrderedSubjects() {
+  const sched = baScheduledForDay(document.getElementById('baDay')?.value || '');
+  return [...new Set([...sched, ...baAllAttSubjects()])];
+}
 function getDaySubjects(day) {
   return BA_DAY_SUBJECTS_LOOKUP[normalizeDayKey(day)] || BA_DAY_SUBJECTS[day] || _baAllSubjects;
 }
@@ -81,6 +100,7 @@ onAuthStateChanged(auth, async user => {
     window.location.href = '../html/home.html'; return;
   }
   mountTestModeSwitcher(userData, user.email);
+  loadAttendanceSchedule(db).then(d => { if (d && Object.keys(d).length) applyBASchedule(d); });
   document.getElementById('navUserName').textContent  = user.displayName || 'الإدارة';
   document.getElementById('authGate').style.display   = 'none';
   document.getElementById('mainContent').classList.remove('main-content-hidden');
@@ -347,10 +367,11 @@ async function loadSubjectOptions() {
     // ملء baSubject
     const baSubject = document.getElementById('baSubject');
     if (baSubject) {
-      baSubject.innerHTML = '<option value="">— اختاري —</option><option value="__ALL__">📅 كل مواد اليوم</option>' +
+      baSubject.innerHTML = '<option value="">— اختاري —</option><option value="__ALL__">📚 كل المواد</option>' +
         subjects.map(s => `<option>${s}</option>`).join('');
     }
     _baAllSubjects = subjects;
+    loadSubjectsFor('inAttendance').then(l => { _baAttSubjects = l; }).catch(() => {});
 
   } catch(e) {
     console.error('loadSubjectOptions:', e);
@@ -2501,6 +2522,8 @@ window.openBulkAttModal = () => {
   modal.style.display = 'flex';
   const dateInput = document.getElementById('baDate');
   if (dateInput && !dateInput.value) dateInput.value = todayLocalISO();
+  enhanceDateInput(dateInput);               // اختيار التاريخ ميلادي أو هجري
+  dateInput?._dualPicker?.refresh();
   baSyncDayFromDate();
   renderBAStudents();
 };
@@ -2516,6 +2539,22 @@ document.getElementById('baDay')?.addEventListener('change', renderBAStudents);
 
 window.closeBulkAttModal = () => {
   document.getElementById('bulkAttModal').style.display = 'none';
+};
+
+// تعديل جدول مواد الأيام — للإدارة فقط (القواعد كمان بتمنع غير الأدمن من الحفظ)
+window.openBAScheduleEditor = () => {
+  if (currentUserRole !== 'admin') { showToast('تعديل الجدول للإدارة فقط'); return; }
+  openScheduleEditor({
+    subjects: baAllAttSubjects(),
+    days: JSON.parse(JSON.stringify(BA_DAY_SUBJECTS)),
+    onSave: async days => {
+      if (!Object.keys(days).length) throw new Error('اختاري مادة واحدة على الأقل في يوم واحد');
+      const saved = await saveAttendanceSchedule(db, days, auth.currentUser?.uid);
+      applyBASchedule(saved);
+      renderBAStudents();
+      showToast('✅ تم حفظ جدول المواد');
+    }
+  });
 };
 
 function baBtnHtml(sid, status) {
@@ -2544,9 +2583,9 @@ function baSubjBtnsHtml(status) {
       style="font-size:11px;padding:3px 8px;border-radius:5px;cursor:pointer;font-family:inherit;border:1px solid ${excusedActive ? '#c9a227' : 'var(--border)'};background:${excusedActive ? 'rgba(201,162,39,0.15)' : 'var(--beige2)'};color:${excusedActive ? '#a3801d' : 'var(--text-mid)'}">⭕</button>`;
 }
 
-function baSubjRowHtml(sid, subj, status = null) {
+function baSubjRowHtml(sid, subj, status = null, scheduled = false) {
   return `<div class="ba-subj-wrap" data-id="${sid}" data-subject="${esc(subj)}" data-status="${status || ''}" style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-    <span style="font-size:11px;color:var(--text-mid);min-width:78px;flex-shrink:0">${esc(subj)}</span>
+    <span style="font-size:11px;color:${scheduled ? 'var(--text-dark)' : 'var(--text-mid)'};${scheduled ? 'font-weight:700;' : ''}min-width:92px;flex-shrink:0">${scheduled ? '📅 ' : ''}${esc(subj)}</span>
     <div class="ba-subj-btns" style="display:flex;gap:4px">${baSubjBtnsHtml(status)}</div>
   </div>`;
 }
@@ -2566,13 +2605,15 @@ function renderBAStudents() {
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
   const subjectVal = document.getElementById('baSubject')?.value || '';
   const allMode = subjectVal === '__ALL__';
+  const baShown = allMode ? baOrderedSubjects() : [];
+  const baSched = allMode ? baScheduledForDay(document.getElementById('baDay')?.value || '') : [];
 
   list.innerHTML = students.map(s => `
     <div style="display:flex;align-items:${allMode ? 'flex-start' : 'center'};gap:10px;padding:9px 12px;border-bottom:1px solid var(--border)">
       <input type="checkbox" class="ba-check" data-id="${s.id}" data-name="${esc(s.name||'')}" checked style="width:16px;height:16px;cursor:pointer;margin-top:${allMode ? '2px' : '0'}"/>
       <span style="flex:1;font-size:13px;font-weight:600">${esc(s.name||'—')}</span>
       ${allMode
-        ? `<div style="display:flex;flex-direction:column;gap:2px">${baSubjectsForCurrentDay().map(subj => baSubjRowHtml(s.id, subj, null)).join('')}</div>`
+        ? `<div style="display:flex;flex-direction:column;gap:2px">${baShown.map(subj => baSubjRowHtml(s.id, subj, null, baSched.includes(subj))).join('')}</div>`
         : `<div class="ba-status-wrap" data-id="${s.id}" data-status="" style="display:flex;gap:6px">${baBtnHtml(s.id, null)}</div>`
       }
       <div style="display:flex;align-items:center;gap:4px;flex-shrink:0">
@@ -2645,7 +2686,7 @@ window.saveBulkAttendance = async () => {
   if (!checked.length) { showToast('اختاري طالبة واحدة على الأقل'); return; }
 
   const allMode = subject === '__ALL__';
-  if (allMode && !baSubjectsForCurrentDay().length) { showToast('لا توجد مواد لهذا اليوم'); return; }
+  if (allMode && !baOrderedSubjects().length) { showToast('لا توجد مواد'); return; }
 
   const btn = document.querySelector('[onclick="saveBulkAttendance()"]');
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ...'; }
@@ -2677,12 +2718,8 @@ window.saveBulkAttendance = async () => {
         subjectsMap = { [subject]: status };
       }
       const lateMinutes = parseInt(document.querySelector(`.ba-late-input[data-id="${sid}"]`)?.value, 10) || 0;
-      return addDoc(collection(db, 'students', sid, 'sessions'), {
-        day, date,
-        subjects: subjectsMap,
-        lateMinutes,
-        createdAt: Date.now(),
-      });
+      // لو الطالبة ليها حضور مسجل في نفس التاريخ، المواد الجديدة بتتدمج فيه بدل ما يتكرر
+      return saveAttendanceSession(db, sid, { day, date, subjects: subjectsMap, lateMinutes });
     }));
     const skipMsg = skippedCount ? ` (تم تجاهل ${skippedCount} بدون تحديد حالة)` : '';
     showToast(`✅ تم تسجيل الحضور لـ ${toSave.length} طالبة${skipMsg}`);
