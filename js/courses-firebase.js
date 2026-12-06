@@ -64,6 +64,21 @@ let unlockedLectures = new Set(); // محاضرات فتحتها الإدارة 
 let schedulesById = {};         // جداول الإتاحة المرتبطة بحسابها
 const matLevel = m => Number(m.level ?? 2);       // المحتوى القديم بدون level = المستوى الثاني
 const isStaffRole = () => ['admin', 'supervisor', 'support', 'teacher'].includes(currentUserRole);
+// المشرفة: تضيف محتوى فقط، ولا تشاهد المحتوى الموجود (القواعد بتمنع القراءة كمان)
+const isSupervisorRole = () => currentUserRole === 'supervisor';
+// تعديل/حذف المواد الرئيسية للإدارة فقط
+const isFullAdmin = () => currentUserRole === 'admin';
+// رسالة تأكيد للمشرفة بعد كل إضافة (هي لا ترى المحتوى، فبنأكد لها إن الإضافة اتحفظت)
+function notifyAdded(msg) {
+  if (!isSupervisorRole()) return;
+  const el = document.createElement('div');
+  el.setAttribute('role', 'status');
+  el.textContent = '✅ ' + msg;
+  el.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e8449;color:#fff;padding:12px 22px;border-radius:12px;font-size:14px;font-weight:700;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+const SUPERVISOR_NOTE = '<div style="font-size:12px;color:var(--text-mid);background:var(--beige,#f7efe3);border:1px dashed var(--border);border-radius:10px;padding:10px 14px;margin:8px 0;grid-column:1/-1">🔒 عرض المحتوى غير متاح لحساب المشرفة — يمكنك إضافة محتوى جديد فقط.</div>';
 const lectureKey = m => `${m.course}|${matLevel(m)}|${m.lectureNumber}`;
 // الإعداد يُقبل بصيغتين: نص ('full' | 'scheduled') أو كائن { mode, scheduleId, subjects }
 function normAccess(v) {
@@ -130,6 +145,7 @@ function recompute() {
       if (acc.mode === 'scheduled') list = applySchedule(list);
     }
   }
+  if (isSupervisorRole()) list = [];   // المشرفة لا ترى المحتوى الموجود
   allMats = list;
   renderLevelBar();
 }
@@ -320,6 +336,8 @@ function renderMats(mats) {
   const section   = document.getElementById('dynamicMatsSection');
   if (!container) return;
 
+  if (isSupervisorRole()) { section.style.display = 'block'; container.innerHTML = SUPERVISOR_NOTE; return; }
+
   if (mats.length === 0) {
     if (isAdmin()) {
       section.style.display = 'block';
@@ -350,7 +368,7 @@ function renderModalMats() {
     // ── Buttons Edit/Delete اWhenدة الرئيسية (للأدمن only) ──
     const adminActionsEl = document.getElementById('modal-admin-actions-' + modalId);
     if (adminActionsEl) {
-      if (isAdmin()) {
+      if (isFullAdmin()) {
         adminActionsEl.innerHTML = `
           <div style="display:flex;gap:8px;margin:12px 0 4px;">
             <button onclick="openEditStaticSubject('${subj}')"
@@ -374,7 +392,7 @@ function renderModalMats() {
         <i class="ti ti-plus"></i> إضافة محتوى لـ${subj}
       </button>` : '';
 
-    if (subjMats.length === 0) { el.innerHTML = addBtnHTML; return; }
+    if (subjMats.length === 0) { el.innerHTML = (isSupervisorRole() ? SUPERVISOR_NOTE : '') + addBtnHTML; return; }
     el.innerHTML = `
       <div style="margin:14px 0 6px;">
         <div style="font-size:13px;font-weight:700;color:var(--green-dark);margin-bottom:8px;">
@@ -395,7 +413,7 @@ window.updateLectureOptions = () => {
   if (!sel) return;
 
   const nums = [...new Set(
-    rawMats.filter(m => m.course === course && matLevel(m) === (Number(document.getElementById('newCourseLevel')?.value) || activeLevel) && m.lectureNumber != null).map(m => m.lectureNumber)
+    (isSupervisorRole() ? [] : rawMats).filter(m => m.course === course && matLevel(m) === (Number(document.getElementById('newCourseLevel')?.value) || activeLevel) && m.lectureNumber != null).map(m => m.lectureNumber)
   )].sort((a, b) => a - b);
 
   sel.innerHTML = '<option value="">بدون محاضرة محددة</option>' +
@@ -906,6 +924,7 @@ window.submitNewCourse = async () => {
     const lectureWrap = document.getElementById('newLectureNumWrap');
     if (lectureWrap) lectureWrap.style.display = 'none';
     document.getElementById('addCourseModal').style.display = 'none';
+    notifyAdded('تمت إضافة المحتوى');
 
     // reset upload state/UI
     _uploadedContentUrl = null;
@@ -937,6 +956,12 @@ onSnapshot(query(collection(db, 'materials'), orderBy('addedAt', 'desc')), snap 
   } else {
     pendingRender = true;
   }
+}, err => {
+  // المشرفة غير مسموح لها بقراءة المحتوى (من القواعد): نكمل بقائمة فاضية بدل ما يظهر خطأ
+  console.warn('materials listener:', err?.code || err);
+  rawMats = [];
+  recompute();
+  if (authReady) { window.filterMats(); renderModalMats(); } else { pendingRender = true; }
 });
 
 // =============================================
@@ -956,7 +981,7 @@ function optimizedImg(url, width = 500) {
 }
 
 function subjectCardHTML(s) {
-  const adminActions = isAdmin() ? `
+  const adminActions = isFullAdmin() ? `
     <div style="display:flex;gap:8px;padding:10px 16px;border-top:1px solid var(--border);" onclick="event.stopPropagation()">
       <button onclick="openEditSubjectModal('${s.id}')"
         style="flex:1;padding:7px;border:1px solid var(--green-dark);background:transparent;color:var(--green-dark);border-radius:8px;font-family:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px;">
@@ -1027,7 +1052,7 @@ window.openDynModal = (id) => {
       </div>
       ${addBtnHTML}
       ${matsGroupedHTML(mats)}
-    </div>` : addBtnHTML ? `<div style="margin-top:8px">${addBtnHTML}</div>` : '';
+    </div>` : addBtnHTML ? `<div style="margin-top:8px">${isSupervisorRole() ? SUPERVISOR_NOTE : ''}${addBtnHTML}</div>` : '';
 
   const modal = document.createElement('div');
   modal.id = 'dynModal-' + id;
@@ -1053,7 +1078,7 @@ window.openDynModal = (id) => {
           <ul class="topics-list">${topics.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}
         ${matsHTML}
         <div class="modal-actions">
-          ${isAdmin() ? `
+          ${isFullAdmin() ? `
           <button onclick="document.getElementById('dynModal-${id}').remove();openEditSubjectModal('${id}')"
             style="flex:1;padding:8px 14px;border:1px solid var(--green-dark);background:transparent;color:var(--green-dark);border-radius:8px;font-family:inherit;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
             <i class="ti ti-pencil"></i> تعديل
@@ -1111,6 +1136,7 @@ window.submitNewSubject = async () => {
     });
     document.getElementById('sbjIconPreview').innerHTML = '<i class="ti ti-photo" style="font-size:24px;color:var(--text-mid);"></i>';
     document.getElementById('addSubjectModal').style.display = 'none';
+    notifyAdded('تمت إضافة المادة');
   } catch(e) {
     err.style.display = 'block';
     err.textContent = 'حدث خطأ، حاولي مرة أخرى';
