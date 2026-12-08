@@ -266,6 +266,10 @@
         <span class="ami-icon" style="background:rgba(44,110,69,0.12);color:var(--green-dark)"><i class="ti ti-calendar-plus"></i></span>
         <span class="ami-text"><strong>إضافة حضور جماعي</strong><small>سجّلي حضور عدة طالبات لجلسة واحدة</small></span>
       </button>
+      <button class="actions-menu-item" onclick="openBAScheduleEditor();closeActionMenus()">
+        <span class="ami-icon" style="background:rgba(201,162,39,0.14);color:#a3801d"><i class="ti ti-settings"></i></span>
+        <span class="ami-text"><strong>جدول مواد الأيام</strong><small>حددي مواد كل يوم في الحضور</small></span>
+      </button>
       <button class="actions-menu-item" onclick="openDeleteAttModal();closeActionMenus()">
         <span class="ami-icon" style="background:rgba(192,57,43,0.1);color:#c0392b"><i class="ti ti-calendar-x"></i></span>
         <span class="ami-text"><strong>تعديل / حذف حضور جماعي</strong><small>عدّلي اسم اليوم أو احذفي جلسة من عند كل الطالبات</small></span>
@@ -1020,7 +1024,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
-<script src="../js/admin-1.js?v=20261206" type="module"></script>
+<script src="../js/admin-1.js?v=20261207" type="module"></script>
 <script type="module" src="../js/notifications.js?v=20260723"></script>
 <script src="../js/sw-register.js?v=20260723"></script>
 
@@ -1130,9 +1134,6 @@
       <button class="m-close" onclick="closeBulkAttModal()">✕</button>
     </div>
     <div class="modal-body">
-      <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
-        <button type="button" onclick="openBAScheduleEditor()" style="font-size:12px;background:var(--beige2);border:1px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;font-family:inherit"><i class="ti ti-settings"></i> جدول مواد الأيام</button>
-      </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px">
         <div>
           <label style="font-size:12px;color:var(--text-mid);display:block;margin-bottom:4px">اليوم *</label>

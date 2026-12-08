@@ -2551,7 +2551,8 @@ window.openBAScheduleEditor = () => {
       if (!Object.keys(days).length) throw new Error('اختاري مادة واحدة على الأقل في يوم واحد');
       const saved = await saveAttendanceSchedule(db, days, auth.currentUser?.uid);
       applyBASchedule(saved);
-      renderBAStudents();
+      const bulk = document.getElementById('bulkAttModal');
+      if (bulk && getComputedStyle(bulk).display !== 'none') renderBAStudents();   // لو نافذة الغياب الجماعي مفتوحة
       showToast('✅ تم حفظ جدول المواد');
     }
   });
