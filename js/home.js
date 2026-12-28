@@ -17,6 +17,10 @@ import { FIREBASE_CONFIG } from "./config.js";
 import { effectiveRole, mountTestModeSwitcher } from "./test-mode.js";
 import { applyCustomTheme } from "./custom-theme.js";
 
+// بعض الأجهزة (iPhone Safari، وبعض متصفحات التطبيقات WebView) مفيهاش Notification API خالص،
+// وأي استخدام ليها من غير فحص بيوقف الكود قبل ما يحمّل اسم المستخدمة ودورها ('unsupported' = مش مدعومة)
+const notifPermission = () => ('Notification' in window ? window.Notification.permission : 'unsupported');
+
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db   = getFirestore(app);
@@ -117,7 +121,7 @@ window.showSidebarSetup = function showSidebarSetup() {
       </button>
     </div>`;
   // If الNotificationات مفعلة بالفعل
-  if (Notification.permission === 'granted') {
+  if (notifPermission() === 'granted') {
     const btn = document.getElementById('sb-notif-btn');
     if (btn) {
       btn.innerHTML = '<i class="ti ti-check"></i> الإشعارات مفعّلة';
@@ -125,12 +129,15 @@ window.showSidebarSetup = function showSidebarSetup() {
       btn.style.background = 'var(--beige2)';
       btn.style.color = 'var(--green-dark)';
     }
+  } else if (notifPermission() === 'unsupported') {
+    updateSidebarNotifBtn();
   }
 }
 
 window.obEnableNotif = async (src) => {
   if (!('Notification' in window)) {
-    document.getElementById(src==='sb'?'sb-notif-btn':'ob-notif-btn')?.setAttribute('innerHTML','<i class="ti ti-x"></i> غير مدعوم');
+    const b = document.getElementById(src==='sb'?'sb-notif-btn':'ob-notif-btn');
+    if (b) { b.textContent = 'الإشعارات غير مدعومة على هذا الجهاز'; b.disabled = true; }
     return;
   }
   if (Notification.permission === 'denied') { showNotifDeniedToast(); return; }
@@ -155,8 +162,11 @@ function showNotifDeniedToast() {
 function updateSidebarNotifBtn() {
   const btn = document.getElementById('sb-notif-btn');
   if (!btn) return;
-  const p = Notification.permission;
-  if (p === 'granted') {
+  const p = notifPermission();
+  if (p === 'unsupported') {
+    btn.textContent = 'الإشعارات غير مدعومة على هذا الجهاز';
+    btn.disabled = true;
+  } else if (p === 'granted') {
     btn.innerHTML = '<i class="ti ti-bell-ringing"></i> الإشعارات مفعّلة';
     btn.style.cssText += 'color:#4ade80;border-color:#4ade80;';
     btn.disabled = true;
@@ -294,15 +304,19 @@ onAuthStateChanged(auth, async user => {
     if (el) el.classList.add('d-none');
   });
 
-  // Enable Notificationات الموقع
-  initNotifications(user.uid);
-  showSidebarSetup();
-  // طلب إذن الإشعارات تلقائياً عند أول دخول
-  if (Notification.permission === 'default') {
-    setTimeout(() => Notification.requestPermission().then(() => {
-      if (window._saveFCMToken) window._saveFCMToken();
-      updateSidebarNotifBtn();
-    }), 2000);
+  // Enable Notificationات الموقع — أي مشكلة هنا (جهاز مش بيدعم الإشعارات مثلاً) ما توقفش تحميل الاسم والدور
+  try {
+    initNotifications(user.uid);
+    showSidebarSetup();
+    // طلب إذن الإشعارات تلقائياً عند أول دخول
+    if (notifPermission() === 'default') {
+      setTimeout(() => window.Notification.requestPermission().then(() => {
+        if (window._saveFCMToken) window._saveFCMToken();
+        updateSidebarNotifBtn();
+      }), 2000);
+    }
+  } catch (e) {
+    console.warn('[Notif] setup skipped:', e);
   }
 
   const snap = await getDoc(doc(db, 'users', user.uid));
@@ -697,8 +711,12 @@ async function updateNotifBtn() {
   const icon = document.getElementById('notifBellIcon');
   const txt  = document.getElementById('notifBtnText');
   if (!btn) return;
-  const perm = Notification.permission;
-  if (perm === 'granted') {
+  const perm = notifPermission();
+  if (perm === 'unsupported') {
+    txt.textContent = 'الإشعارات غير مدعومة';
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+  } else if (perm === 'granted') {
     icon.className = 'ti ti-bell-ringing';
     txt.textContent = 'الإشعارات مفعّلة';
     btn.style.color = 'var(--green-dark)';
@@ -717,7 +735,11 @@ async function updateNotifBtn() {
 }
 
 window.toggleNotifPermission = async function() {
-  const perm = Notification.permission;
+  const perm = notifPermission();
+  if (perm === 'unsupported') {
+    alert('الإشعارات غير مدعومة على هذا الجهاز أو المتصفح. جرّبي فتح الموقع من كروم أو سفاري.');
+    return;
+  }
   if (perm === 'denied') {
     alert('الإشعارات محجوبة. افتحي إعدادات المتصفح وأذني الموقع يدوياً.');
     return;
