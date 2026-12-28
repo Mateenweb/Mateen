@@ -28,7 +28,7 @@ let schedule = { ...DEFAULT_DAY_SUBJECTS };
 let loaded = false;
 const state = new Map();            // sid -> { single: status|null, subj: { subject: status } }
 const unchecked = new Set();        // الطالبات اللي المشرفة شالت علامة ✓ عنهن (بتفضل محفوظة بعد إعادة الرسم)
-const stOf = sid => { if (!state.has(sid)) state.set(sid, { single: null, subj: {} }); return state.get(sid); };
+const stOf = sid => { if (!state.has(sid)) state.set(sid, { single: null, subj: {}, subjLate: {} }); return state.get(sid); };
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
@@ -68,6 +68,8 @@ function render() {
           <div style="display:flex;align-items:center;gap:8px">
             <span style="font-size:11px;min-width:96px;flex-shrink:0;color:${sched.includes(sub) ? 'var(--text-dark)' : 'var(--text-mid)'};${sched.includes(sub) ? 'font-weight:700' : ''}">${sched.includes(sub) ? '📅 ' : ''}${esc(sub)}</span>
             <div style="display:flex;gap:4px">${statusButtons(s.id, sub, st.subj[sub])}</div>
+            <input type="number" min="0" class="sa-subj-late" data-sid="${esc(s.id)}" data-subj="${esc(sub)}" value="${esc(st.subjLate[sub] ?? '')}" placeholder="د" title="تأخير هذه المادة بالدقائق"
+              style="width:46px;border:1px solid var(--border);border-radius:6px;padding:2px 4px;font-family:inherit;font-size:11px;text-align:center"/>
           </div>`).join('')}</div>`
       : `<div style="display:flex;gap:6px;flex-wrap:wrap">${statusButtons(s.id, null, st.single)}</div>`;
     return `<div style="display:flex;align-items:${allMode ? 'flex-start' : 'center'};gap:10px;padding:9px 12px;border-bottom:1px solid var(--border)">
@@ -85,7 +87,7 @@ function render() {
 }
 
 function updateLateTotal() {
-  const total = [...document.querySelectorAll('.sa-late')].reduce((n, el) => n + (parseInt(el.value, 10) || 0), 0);
+  const total = [...document.querySelectorAll('.sa-late, .sa-subj-late')].reduce((n, el) => n + (parseInt(el.value, 10) || 0), 0);
   $('saLateTotal').textContent = total;
 }
 
@@ -123,9 +125,20 @@ async function save() {
     const subjects = allMode
       ? Object.fromEntries(Object.entries(st.subj).filter(([, v]) => v))
       : (st.single ? { [subject]: st.single } : {});
+    const late = parseInt(document.querySelector(`.sa-late[data-sid="${CSS.escape(sid)}"]`)?.value, 10) || 0;
+    const subjectLate = {};
+    let lateMinutes = 0;
+    if (allMode) {
+      Object.entries(st.subjLate).forEach(([sub, n]) => {           // تأخير مادة معينة (0 = تصفير)
+        subjectLate[sub] = n;
+        if (n > 0 && !subjects[sub]) subjects[sub] = 'present';       // متأخرة = حضرت متأخرة
+      });
+      lateMinutes = late;                                              // التأخير العام لليوم
+    } else if (late > 0 && subjects[subject]) {
+      subjectLate[subject] = late;                                     // في وضع مادة واحدة التأخير ده لهذه المادة
+    }
     if (!Object.keys(subjects).length) { skipped++; return; }
-    const lateMinutes = parseInt(document.querySelector(`.sa-late[data-sid="${CSS.escape(sid)}"]`)?.value, 10) || 0;
-    jobs.push({ sid, subjects, lateMinutes });
+    jobs.push({ sid, subjects, lateMinutes, subjectLate });
   });
   if (!jobs.length) { setStatus('حددي حالة طالبة واحدة على الأقل', 'err'); return; }
 
@@ -134,7 +147,7 @@ async function save() {
   let added = 0, merged = 0, failed = 0;
   await Promise.all(jobs.map(async j => {
     try {
-      const r = await saveAttendanceSession(db, j.sid, { day, date, subjects: j.subjects, lateMinutes: j.lateMinutes });
+      const r = await saveAttendanceSession(db, j.sid, { day, date, subjects: j.subjects, lateMinutes: j.lateMinutes, subjectLate: j.subjectLate });
       if (r === 'merged') merged++; else added++;
     } catch (e) { failed++; console.error('attendance save failed', j.sid, e); }
   }));
@@ -218,7 +231,12 @@ function build() {
     }
   });
   ov.addEventListener('input', e => {
-    if (e.target.classList.contains('sa-late')) {
+    if (e.target.classList.contains('sa-subj-late')) {
+      const st = stOf(e.target.dataset.sid);
+      if (e.target.value === '') delete st.subjLate[e.target.dataset.subj];
+      else st.subjLate[e.target.dataset.subj] = Math.max(0, parseInt(e.target.value, 10) || 0);
+      updateLateTotal();
+    } else if (e.target.classList.contains('sa-late')) {
       if (e.target.value < 0) e.target.value = 0;
       stOf(e.target.dataset.sid).late = parseInt(e.target.value, 10) || 0;
       updateLateTotal();
