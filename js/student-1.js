@@ -14,11 +14,14 @@ import { loadSubjectsFor } from './subjects.js';
 import { effectiveRole, mountTestModeSwitcher } from './test-mode.js';
 import { loadAttendanceSchedule, applyScheduleTo, saveAttendanceSession } from './attendance-schedule.js';
 import { enhanceDateInput } from './dual-date-picker.js';
+import { loadPenaltyRules } from './penalty-store.js';
+import { totalDeduction } from './penalty-calc.js';
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 let _isAdmin = false;
 let _studentId = '';
 let _sessions = [];
+let _penaltyRules = [];   // قواعد خصم التأخير/الغياب (فاضية = الحساب القديم زي ما هو)
 let _lastGrades = [];
 
 // بتحوّل رابط Cloudinary لصيغة تجبر المتصفح ينزّل الملف بدل ما يفتحه في تاب
@@ -134,6 +137,9 @@ async function initPage(studentId, user, role) {
 
   // Notes
   document.getElementById('notesContent').textContent = s.notes || 'لا توجد ملاحظات بعد.';
+
+  // قواعد خصم التأخير/الغياب — لو مفيش قواعد الحساب القديم زي ما هو
+  loadPenaltyRules(db).then(r => { _penaltyRules = r; if (_lastGrades.length) { renderGrades(_lastGrades); updateGradeAvg(_lastGrades); } });
 
   // Attendance
   const sessQ = query(collection(db,'students',studentId,'sessions'), orderBy('date','desc'));
@@ -286,6 +292,7 @@ function setupSupervisorAttendance(studentId) {
   // حالة كل مادة (present/absent) — افتراضياً غائبة until تتحدد
   const subjState = {};
   getSupervisorSubjects(dayInput.value).forEach(s => subjState[s] = null);
+  const subjLate = {};   // تأخير كل مادة بالدقائق (اختياري) — بيتسجل للمادة نفسها
 
   // تحميل جدول الإدارة والمواد المتاحة للحضور ثم إعادة الرسم
   Promise.all([
@@ -298,6 +305,7 @@ function setupSupervisorAttendance(studentId) {
     Object.keys(subjState).forEach(k => { subjState[k] = null; });
     getSupervisorSubjects(dayInput.value).forEach(s => { subjState[s] = null; });
     getScheduledSubjects(dayInput.value).forEach(s => { subjState[s] = 'present'; });
+    Object.keys(subjLate).forEach(k => delete subjLate[k]);
     renderSubjRow();
   });
 
@@ -344,11 +352,20 @@ function setupSupervisorAttendance(studentId) {
               background:${subjState[s]==='excused' ? '#b8860b' : 'transparent'};
               color:${subjState[s]==='excused' ? '#fff' : '#b8860b'};">بعذر</button>
         </div>
+        <input type="number" min="0" class="subj-late-input" data-subj="${s}" value="${subjLate[s] ?? ''}" placeholder="تأخير د"
+          title="تأخير هذه المادة بالدقائق (اتركيها فاضية لو مفيش)"
+          style="width:72px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:11px;text-align:center">
       </div>`;
       }).join('')}`;
 
     subjWrap.querySelectorAll('button[data-subj]').forEach(btn => {
       btn.onclick = () => { subjState[btn.dataset.subj] = btn.dataset.val; renderSubjRow(); };
+    });
+    subjWrap.querySelectorAll('.subj-late-input').forEach(inp => {
+      inp.oninput = () => {
+        if (inp.value === '') delete subjLate[inp.dataset.subj];
+        else subjLate[inp.dataset.subj] = Math.max(0, parseInt(inp.value, 10) || 0);
+      };
     });
   }
 
@@ -368,6 +385,13 @@ function setupSupervisorAttendance(studentId) {
   document.getElementById('saveSessionBtn').onclick = async () => {
     const subjects = {};
     getSupervisorSubjects(dayInput.value).forEach(s => { if (subjState[s]) subjects[s] = subjState[s]; });
+    // تأخير مادة معينة: لو اتكتب تأخير لمادة من غير حالة، بنعتبرها حاضرة متأخرة
+    const subjectLate = {};
+    getSupervisorSubjects(dayInput.value).forEach(s => {
+      if (subjLate[s] === undefined) return;
+      subjectLate[s] = subjLate[s];
+      if (subjLate[s] > 0 && !subjects[s]) subjects[s] = 'present';
+    });
 
     if (!dateInput.value) { alert('اختاري التاريخ أولاً'); return; }
     if (!Object.keys(subjects).length) {
@@ -383,9 +407,11 @@ function setupSupervisorAttendance(studentId) {
         day:  dayInput.value,
         subjects,
         lateMinutes,
+        subjectLate,
       });
       form.style.display = 'none';
       getSupervisorSubjects(dayInput.value).forEach(s => subjState[s] = null);
+      Object.keys(subjLate).forEach(k => delete subjLate[k]);
       renderSubjRow();
       if (document.getElementById('sessLateMinutes')) document.getElementById('sessLateMinutes').value = 0;
     } catch (e) {
@@ -537,6 +563,12 @@ function showSavedToast() {
 }
 
 // ── Render Sessions ───────────────────────────
+// وسم تأخير المادة (لو اتسجل لها تأخير)
+function subjLateTag(s, k) {
+  const m = Number(s.subjectLate?.[k] || 0);
+  return m > 0 ? ` <small style="color:#a3552a;font-weight:400">⏱ ${m} د</small>` : '';
+}
+
 function renderSessions(sessions) {
   const list = document.getElementById('attendanceList');
   if (!sessions.length) {
@@ -553,7 +585,7 @@ function renderSessions(sessions) {
       const label = v === 'present' ? 'حاضرة' : v === 'absent' ? 'غائبة' : v === 'excused' ? 'معتذرة' : '—';
       if (_isAdmin) {
         return `<div class="subj-row">
-        <span class="subj-name">${k}</span>
+        <span class="subj-name">${k}${subjLateTag(s, k)}</span>
         <select class="att-chip ${chip}" data-session="${s.id}" data-subject="${k}"
           onclick="event.stopPropagation()" onchange="event.stopPropagation();updateAttendanceStatus(this)"
           style="border:none;border-radius:20px;padding:3px 10px;font-family:inherit;font-size:12px;cursor:pointer">
@@ -564,7 +596,7 @@ function renderSessions(sessions) {
       </div>`;
       }
       return `<div class="subj-row">
-        <span class="subj-name">${k}</span>
+        <span class="subj-name">${k}${subjLateTag(s, k)}</span>
         <span class="att-chip ${chip}">${label}</span>
       </div>`;
     }).join('');
@@ -711,14 +743,15 @@ function renderGrades(grades) {
   const overallBonusScore = grades
     .filter(g => g.active !== false && (g.addType === 'subjectBonus' || g.addType === 'overallBonus'))
     .reduce((s, g) => s + Number(g.score || 0), 0);
-  const totalLateMinutes = _sessions.reduce((acc, se) => acc + Number(se.lateMinutes || 0), 0);
-  const lateDeduction    = Math.round(totalLateMinutes * LATE_DEDUCTION_PER_MINUTE * 10) / 10;
+  const _ded             = totalDeduction(_sessions, _studentId, _penaltyRules);
+  const totalLateMinutes = _ded.lateMinutes;
+  const lateDeduction    = Math.round(_ded.total * 10) / 10;
   const overallEarned = Math.round((overallBase.reduce((s, g) => s + Number(g.score || 0), 0) + overallBonusScore - lateDeduction) * 10) / 10;
   const overallMax     = overallBase.reduce((s, g) => s + Number(g.total || 0), 0);
   const overallHeaderHtml = overallMax > 0
     ? `<div style="text-align:center;font-size:15px;font-weight:700;color:var(--green-dark);padding:10px;margin-bottom:12px;background:#fff;border-radius:10px;border:1px solid var(--border)">
         الإجمالي: ${overallEarned}/${overallMax}
-        ${lateDeduction ? `<div style="font-size:11px;font-weight:400;color:#c0392b;margin-top:4px">(بعد خصم ${lateDeduction} درجة تأخير — ${totalLateMinutes} دقيقة)</div>` : ''}
+        ${lateDeduction ? `<div style="font-size:11px;font-weight:400;color:#c0392b;margin-top:4px">(بعد خصم ${lateDeduction} درجة ${_ded.absence ? 'تأخير وغياب' : 'تأخير'} — ${totalLateMinutes} دقيقة)</div>` : ''}
       </div>`
     : '';
 
@@ -891,7 +924,7 @@ function updateGradeAvg(grades) {
   const bonusScore = grades
     .filter(g => g.active !== false && (g.addType === 'subjectBonus' || g.addType === 'overallBonus'))
     .reduce((s, g) => s + Number(g.score || 0), 0);
-  const lateDeduction = _sessions.reduce((acc, se) => acc + Number(se.lateMinutes || 0), 0) * LATE_DEDUCTION_PER_MINUTE;
+  const lateDeduction = totalDeduction(_sessions, _studentId, _penaltyRules).total;
 
   const earned = base.reduce((s, g) => s + Number(g.score || 0), 0) + bonusScore - lateDeduction;
   const max    = base.reduce((s, g) => s + Number(g.total || 0), 0);
