@@ -9,6 +9,13 @@ import { getFirestore, collection, getDocs, query, orderBy, doc, getDoc }
 import { getAuth, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { FIREBASE_CONFIG } from './config.js';
+import { loadPenaltyRules } from './penalty-store.js';
+import { totalDeduction } from './penalty-calc.js';
+import {
+  setPenaltyRules, SUBJECTS as OFFICIAL_SUBJECTS, gradesTableRow, getEffectiveEntries, getAttPct, getAttCounts, getSubjectAttPct,
+  normalizeSubjectName, isActive, getSubjectMaxPossible, getSubjectScore, getSubjectPct, getTotalLateMinutes,
+  getDeduction, getLateDeduction, getOverallMaxPossible, getOverallScore, getOverallPct, getGradeAvg
+} from './grades-calc.js';
 import { loadSubjects } from './subjects.js';
 import { exportAttendanceExcel, exportAttendanceWord, exportAttendancePdf, exportGenericExcel, exportGenericWord, exportGenericPdf } from './export.js';
 
@@ -29,9 +36,12 @@ onAuthStateChanged(auth, async user => {
 
 // ── Global Data ──────────────────────────────
 let allStudents = [];   // [{ id, name, sessions:[], grades:[] }]
+let penaltyRules = [];  // قواعد خصم التأخير/الغياب المحفوظة (فاضية = الحساب القديم زي ما هو)
 
 // ── Load All Data ────────────────────────────
 async function loadAll() {
+  penaltyRules = await loadPenaltyRules(db);
+  setPenaltyRules(penaltyRules);
   const studSnap = await getDocs(query(collection(db, 'students'), orderBy('order')));
   const rawDocs = studSnap.docs
     .map(d => ({ id: d.id, ...d.data(), sessions: [], grades: [] }))
@@ -110,169 +120,7 @@ window.renderSummary = function renderSummary() {
 }
 
 // ── Helpers ──────────────────────────────────
-// بترجع كل سجلات حضور الطالبة (تاريخ + مادة + حالة) بعد تطبيق قاعدة:
-// أول 3 اعتذارات بس (إجمالي على كل موادها مع بعض، مش لكل مادة لوحدها) بيفضلوا اعتذار مايتحسبش ضدها،
-// من الاعتذار الرابع فما فوق (بترتيب التاريخ) بيتحول لغياب فعلي في حساب النسب والدرجات
-function getEffectiveEntries(s) {
-  if (s._effEntries) return s._effEntries;
-  const entries = [];
-  [...s.sessions]
-    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
-    .forEach(sess => {
-      Object.entries(sess.subjects || {}).forEach(([subject, status]) => {
-        entries.push({ subject, status, date: sess.date || '' });
-      });
-    });
-  let excusedSeen = 0;
-  entries.forEach(e => {
-    if (e.status === 'excused') {
-      excusedSeen++;
-      e.effective = excusedSeen <= 3 ? 'excused' : 'absent';
-    } else {
-      e.effective = e.status;
-    }
-  });
-  s._effEntries = entries;
-  return entries;
-}
-
-function getAttPct(s) {
-  let present = 0, total = 0;
-  getEffectiveEntries(s).forEach(e => {
-    if (e.effective === 'present' || e.effective === 'absent') {
-      total++;
-      if (e.effective === 'present') present++;
-    }
-  });
-  return total > 0 ? Math.round(present / total * 100) : null;
-}
-
-function getAttCounts(s) {
-  let present = 0, absent = 0, excused = 0;
-  getEffectiveEntries(s).forEach(e => {
-    if (e.effective === 'present') present++;
-    else if (e.effective === 'absent') absent++;
-    else if (e.effective === 'excused') excused++;
-  });
-  return { present, absent, excused };
-}
-
-// نسبة حضور الطالبة في مادة واحدة بس (present/(present+absent) بعد تطبيق قاعدة الـ3 اعتذارات)
-function getSubjectAttPct(s, subject) {
-  let present = 0, total = 0;
-  getEffectiveEntries(s).filter(e => e.subject === subject).forEach(e => {
-    if (e.effective === 'present' || e.effective === 'absent') {
-      total++;
-      if (e.effective === 'present') present++;
-    }
-  });
-  return total > 0 ? present / total : null; // null = مفيش بيانات حضور للمادة دي
-}
-
-// مطابقة مرنة لاسم المادة — بتتجاهل بادئة "ال" واختلافات الألف/التاء المربوطة/الياء
-// عشان درجات قديمة اتسجلت بأسماء مختلفة شوية (زي "تفسير" بدل "التفسير") تفضل تظهر صح في الفلتر
-function normalizeSubjectName(s) {
-  return (s || '')
-    .trim()
-    .replace(/^ال/, '')
-    .replace(/[أإآا]/g, 'ا')
-    .replace(/[ةه]/g, 'ه')
-    .replace(/ى/g, 'ي');
-}
-
-// اختبار "مطفي مؤقتًا" (active: false) مايتحسبش في أي حساب، من غير ما يتحذف
-function isActive(g) { return g.active !== false; }
-
-// أقصى درجة ممكنة حاليًا لمادة معينة = مجموع "توتال" كل اختبارات "جزء من توتال المادة" المسجلة + 20 (الحضور)
-// (البونص مش داخل في أقصى درجة، لأنه زيادة برة الحساب الأساسي أصلاً)
-function getSubjectMaxPossible(s, subject) {
-  const norm = normalizeSubjectName(subject);
-  const baseGrades = s.grades.filter(g => isActive(g) && normalizeSubjectName(g.subject) === norm && (g.addType || 'subjectTotal') === 'subjectTotal' && g.total > 0);
-  if (!baseGrades.length) return null;
-  const examsMax = baseGrades.reduce((acc, g) => acc + Number(g.total || 0), 0);
-  return examsMax + 20;
-}
-
-// إجمالي مادة واحدة — جمع حقيقي بالنقط الفعلية (مش نسبة مرجّحة):
-// مجموع درجات الاختبارات الحالية (بالنقط الفعلية) + درجة الحضور (من 20) + أي بونص "إضافة فوق توتال المادة"
-function getSubjectScore(s, subject) {
-  const norm = normalizeSubjectName(subject);
-  const subjectGrades = s.grades.filter(g => isActive(g) && normalizeSubjectName(g.subject) === norm);
-
-  const baseGrades  = subjectGrades.filter(g => (g.addType || 'subjectTotal') === 'subjectTotal' && g.total > 0);
-  const bonusGrades = subjectGrades.filter(g => g.addType === 'subjectBonus');
-  if (!baseGrades.length) return null;
-
-  const examPoints  = baseGrades.reduce((acc, g) => acc + Number(g.score || 0), 0); // مجموع حقيقي، من غير تطبيع لـ80
-  const bonusPoints = bonusGrades.reduce((acc, g) => acc + Number(g.score || 0), 0);
-
-  const attPct        = getSubjectAttPct(s, subject);
-  const attendancePts = attPct !== null ? attPct * 20 : 20; // مفيش بيانات حضور = بتاخد الـ20 كاملة مؤقتًا
-
-  return examPoints + attendancePts + bonusPoints; // من غير تقريب — الدقة الكاملة محفوظة
-}
-
-// النسبة % لمادة واحدة = الإجمالي ÷ أقصى درجة ممكنة حاليًا (البونص بيزوّد فوق الـ100% عادي لو موجود)
-function getSubjectPct(s, subject) {
-  const total = getSubjectScore(s, subject);
-  const max   = getSubjectMaxPossible(s, subject);
-  if (total === null || !max) return null;
-  return (total / max) * 100; // من غير تقريب
-}
-
-// أقصى درجة ممكنة حاليًا على مستوى كل المواد مع بعض = مجموع أقصى درجة لكل مادة الطالبة مسجلة فيها
-// إجمالي دقايق التأخير لطالبة على مستوى كل جلساتها (التأخير مسجل على مستوى الجلسة كلها، مش لكل مادة لوحدها)
-function getTotalLateMinutes(s) {
-  return s.sessions.reduce((acc, se) => acc + Number(se.lateMinutes || 0), 0);
-}
-
-// خصم التأخير من التوتال العام: كل ساعة تأخير = 0.2 درجة تتخصم (على مستوى التوتال العام، مش مادة واحدة،
-// لأن التأخير مسجل على مستوى الجلسة كلها مش لكل مادة لوحدها)
-// معدل الخصم: 0.2 درجة لكل ساعة = 0.2/60 لكل دقيقة — محسوب بالدقيقة مباشرة، من غير تقريب لساعات كاملة
-const LATE_DEDUCTION_PER_MINUTE = 0.2 / 60;
-function getLateDeduction(s) {
-  return getTotalLateMinutes(s) * LATE_DEDUCTION_PER_MINUTE;
-}
-
-function getOverallMaxPossible(s) {
-  const subjectsWithGrades = [...new Set(
-    s.grades.filter(g => isActive(g) && (g.addType || 'subjectTotal') === 'subjectTotal').map(g => g.subject)
-  )];
-  const maxes = subjectsWithGrades.map(subj => getSubjectMaxPossible(s, subj)).filter(v => v !== null);
-  return maxes.length ? maxes.reduce((a, b) => a + b, 0) : null;
-}
-
-// "التوتال العام" لطالبة — جمع حقيقي (مش متوسط نسب): مجموع إجمالي كل مادة عندها فيها اختبارات
-// + مجموع أي نقط "إضافة للتوتال العام" فوق كده (بونص عام، من غير سقف) — ناقص خصم التأخير (0.2 درجة/ساعة)
-function getOverallScore(s) {
-  const subjectsWithGrades = [...new Set(
-    s.grades.filter(g => isActive(g) && (g.addType || 'subjectTotal') === 'subjectTotal').map(g => g.subject)
-  )];
-  const perSubjectTotals = subjectsWithGrades.map(subj => getSubjectScore(s, subj)).filter(v => v !== null);
-  if (!perSubjectTotals.length) return null;
-
-  const sumTotal = perSubjectTotals.reduce((a, b) => a + b, 0);
-  const overallBonusPoints = s.grades
-    .filter(g => isActive(g) && g.addType === 'overallBonus')
-    .reduce((acc, g) => acc + Number(g.score || 0), 0);
-  const lateDeduction = getLateDeduction(s);
-
-  return sumTotal + overallBonusPoints - lateDeduction; // من غير تقريب
-}
-
-// النسبة % العامة = التوتال العام ÷ أقصى درجة ممكنة على مستوى كل المواد
-function getOverallPct(s) {
-  const total = getOverallScore(s);
-  const max   = getOverallMaxPossible(s);
-  if (total === null || !max) return null;
-  return (total / max) * 100; // من غير تقريب
-}
-
-// getGradeAvg بيرجع نسبة % دايمًا (مش الإجمالي الخام) — عشان يفضل متوافق مع كل الأماكن
-// اللي بتستخدمه كنسبة (شرائط المقارنة، الترتيب، متوسط الملخص العلوي)
-function getGradeAvg(s, subjectFilter = '') {
-  return subjectFilter ? getSubjectPct(s, subjectFilter) : getOverallPct(s);
-}
+// (حسابات الدرجات والحضور بقت في grades-calc.js — مصدر مشترك مع نظام الشهادات)
 
 function medalClass(i) {
   return i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : 'other';
@@ -356,34 +204,9 @@ window.renderGradesTab = function () {
   if (!filter) {
     // بدون فلتر مادة: جدول تفصيلي — عمود لكل مادة رسمية + بونص عام + الإجمالي،
     // عشان يبان أي جزء اللي وصّل النسبة فوق الـ100% (البونص العام غالبًا)
-    const SUBJECTS = ['التفسير', 'الفقه', 'العقيدة', 'الحديث', 'مقرأة متين'];
+    const SUBJECTS = OFFICIAL_SUBJECTS;
 
-    const rows = allStudents.map(s => {
-      const subjScores = SUBJECTS.map(subj => {
-        const total = getSubjectScore(s, subj);
-        const max   = getSubjectMaxPossible(s, subj);
-        const norm  = (total !== null && max > 0) ? total / max * 100 : null; // من 100
-        return { subj, total, max, norm };
-      });
-      const total500 = subjScores.reduce((acc, sc) => acc + (sc.norm || 0), 0);
-      const hasAnySubj = subjScores.some(sc => sc.norm !== null);
-      const pct500 = hasAnySubj ? total500 / 500 * 100 : null;
-      const attScores = SUBJECTS.map(subj => {
-        const attPct = getSubjectAttPct(s, subj);
-        return attPct !== null ? attPct * 20 : null; // من غير تقريب
-      });
-      const totalAtt = attScores.reduce((acc, v) => acc + (v || 0), 0);
-      const overallBonus = s.grades
-        .filter(g => isActive(g) && g.addType === 'overallBonus')
-        .reduce((acc, g) => acc + Number(g.score || 0), 0);
-      const lateMin  = getTotalLateMinutes(s);
-      const lateDed  = getLateDeduction(s);
-      const total = getOverallScore(s);
-      const max   = getOverallMaxPossible(s);
-      const pct   = getOverallPct(s);
-      if (pct === null) return null; // مفيش أي درجات خالص للطالبة دي
-      return { s, subjScores, total500, pct500, attScores, totalAtt, overallBonus, lateMin, lateDed, total, max, pct };
-    }).filter(Boolean).sort((a, b) => b.pct - a.pct);
+    const rows = allStudents.map(s => gradesTableRow(s)).filter(Boolean).sort((a, b) => b.pct - a.pct);
 
     if (!rows.length) {
       list.innerHTML = '<div class="empty-bar">لا توجد درجات بعد</div>';
@@ -393,7 +216,7 @@ window.renderGradesTab = function () {
     const subjHeaders = SUBJECTS.map(sub => `<th>${esc(sub)}</th>`).join('');
     const attHeaders  = SUBJECTS.map(sub => `<th>حضور ${esc(sub)}</th>`).join('');
 
-    const bodyRows = rows.map(({ s, subjScores, total500, pct500, attScores, totalAtt, overallBonus, lateMin, lateDed, total, max, pct }) => {
+    const bodyRows = rows.map(({ s, subjScores, total500, pct500, attScores, totalAtt, overallBonus, lateMin, lateDed, absDed, total, max, pct }) => {
       const subjCells = subjScores.map(({ total: t, max: m, norm }) =>
         t !== null ? `<td>${fmtNum(t)}${m ? '/' + fmtNum(m) : ''}<div style="font-size:10px;color:var(--text-mid)">(${fmtNum(norm)}/100)</div></td>` : '<td>—</td>'
       ).join('');
@@ -405,13 +228,13 @@ window.renderGradesTab = function () {
         ${attCells}
         <td><strong>${fmtNum(totalAtt)}</strong></td>
         <td>${overallBonus ? '+' + fmtNum(overallBonus) : '—'}</td>
-        <td>${lateMin ? `-${fmtNum(lateDed)}<div style="font-size:10px;color:var(--text-mid)">(${lateMin} د تأخير)</div>` : '—'}</td>
+        <td>${lateDed ? `-${fmtNum(lateDed)}<div style="font-size:10px;color:var(--text-mid)">(${[lateMin ? lateMin + ' د تأخير' : '', absDed ? 'غياب ' + fmtNum(absDed) : ''].filter(Boolean).join(' + ')})</div>` : '—'}</td>
         <td><strong>${fmtNum(total)}${max ? ' / ' + fmtNum(max) : ''}</strong><div style="font-size:11px;color:var(--text-mid)">${fmtNum(pct)}%</div></td>
       </tr>`;
     }).join('');
 
     list.innerHTML = `<div class="stats-table-wrap"><table class="dense-table">
-      <thead><tr><th>الطالبة</th>${subjHeaders}<th>المجموع من 500</th>${attHeaders}<th>توتال درجات الحضور</th><th>بونص عام</th><th>خصم التأخير</th><th>الإجمالي</th></tr></thead>
+      <thead><tr><th>الطالبة</th>${subjHeaders}<th>المجموع من 500</th>${attHeaders}<th>توتال درجات الحضور</th><th>بونص عام</th><th>خصم التأخير والغياب</th><th>الإجمالي</th></tr></thead>
       <tbody>${bodyRows}</tbody>
     </table></div>`;
     return;
