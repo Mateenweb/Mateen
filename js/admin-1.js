@@ -16,6 +16,9 @@ import { effectiveRole, mountTestModeSwitcher } from "./test-mode.js";
 import { loadAttendanceSchedule, saveAttendanceSchedule, applyScheduleTo, saveAttendanceSession } from "./attendance-schedule.js";
 import { openScheduleEditor } from "./schedule-editor.js";
 import { enhanceDateInput } from "./dual-date-picker.js";
+import { loadPenaltyRules } from "./penalty-store.js";
+import { totalDeduction } from "./penalty-calc.js";
+import { openPenaltyRules as openPenaltyRulesDialog } from "./penalty-ui.js";
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -2541,6 +2544,12 @@ window.closeBulkAttModal = () => {
   document.getElementById('bulkAttModal').style.display = 'none';
 };
 
+// قواعد خصم التأخير والغياب — للإدارة فقط (بتتحفظ في attendanceConfig/penaltyRules، ومابتلمسش أي جلسة أو درجة)
+window.openPenaltyRules = () => {
+  if (currentUserRole !== 'admin') { showToast('قواعد الخصم للإدارة فقط'); return; }
+  openPenaltyRulesDialog({ db, getStudents: () => allStudents, uid: auth.currentUser?.uid });
+};
+
 // تعديل جدول مواد الأيام — للإدارة فقط (القواعد كمان بتمنع غير الأدمن من الحفظ)
 window.openBAScheduleEditor = () => {
   if (currentUserRole !== 'admin') { showToast('تعديل الجدول للإدارة فقط'); return; }
@@ -2588,6 +2597,9 @@ function baSubjRowHtml(sid, subj, status = null, scheduled = false) {
   return `<div class="ba-subj-wrap" data-id="${sid}" data-subject="${esc(subj)}" data-status="${status || ''}" style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
     <span style="font-size:11px;color:${scheduled ? 'var(--text-dark)' : 'var(--text-mid)'};${scheduled ? 'font-weight:700;' : ''}min-width:92px;flex-shrink:0">${scheduled ? '📅 ' : ''}${esc(subj)}</span>
     <div class="ba-subj-btns" style="display:flex;gap:4px">${baSubjBtnsHtml(status)}</div>
+    <input type="number" min="0" class="ba-subj-late" data-id="${sid}" data-subject="${esc(subj)}" placeholder="د" title="تأخير هذه المادة بالدقائق"
+      oninput="if(this.value<0)this.value=0;updateBALateTotal()"
+      style="width:46px;border:1px solid var(--border);border-radius:6px;padding:2px 4px;font-family:inherit;font-size:11px;text-align:center"/>
   </div>`;
 }
 
@@ -2630,7 +2642,7 @@ function renderBAStudents() {
 }
 
 window.updateBALateTotal = () => {
-  const total = [...document.querySelectorAll('.ba-late-input')]
+  const total = [...document.querySelectorAll('.ba-late-input, .ba-subj-late')]
     .reduce((sum, el) => sum + (parseInt(el.value, 10) || 0), 0);
   const totalEl = document.getElementById('baLateTotal');
   if (totalEl) totalEl.textContent = total;
@@ -2697,7 +2709,7 @@ window.saveBulkAttendance = async () => {
     const toSave = checked.filter(cb => {
       const sid = cb.dataset.id;
       if (allMode) {
-        const anyStatus = [...document.querySelectorAll(`.ba-subj-wrap[data-id="${sid}"]`)].some(w => w.dataset.status);
+        const anyStatus = [...document.querySelectorAll(`.ba-subj-wrap[data-id="${sid}"]`)].some(w => w.dataset.status || (parseInt(w.querySelector('.ba-subj-late')?.value, 10) || 0) > 0);
         if (!anyStatus) { skippedCount++; return false; }
         return true;
       }
@@ -2709,18 +2721,29 @@ window.saveBulkAttendance = async () => {
     await Promise.all(toSave.map(cb => {
       const sid = cb.dataset.id;
       let subjectsMap;
+      const subjectLate = {};
+      const late = parseInt(document.querySelector(`.ba-late-input[data-id="${sid}"]`)?.value, 10) || 0;
+      let lateMinutes = 0;
       if (allMode) {
         subjectsMap = {};
         document.querySelectorAll(`.ba-subj-wrap[data-id="${sid}"]`).forEach(w => {
-          if (w.dataset.status) subjectsMap[w.dataset.subject] = w.dataset.status;
+          const subj = w.dataset.subject;
+          if (w.dataset.status) subjectsMap[subj] = w.dataset.status;
+          const raw = w.querySelector('.ba-subj-late')?.value;
+          if (raw !== undefined && raw !== '') {                    // تأخير مادة معينة (0 = تصفير)
+            const n = Math.max(0, parseInt(raw, 10) || 0);
+            subjectLate[subj] = n;
+            if (n > 0 && !subjectsMap[subj]) subjectsMap[subj] = 'present';   // متأخرة = حضرت متأخرة
+          }
         });
+        lateMinutes = late;                                          // التأخير العام لليوم
       } else {
         const status = document.querySelector(`.ba-status-wrap[data-id="${sid}"]`)?.dataset.status;
         subjectsMap = { [subject]: status };
+        if (late > 0) subjectLate[subject] = late;                   // في وضع مادة واحدة التأخير ده لهذه المادة
       }
-      const lateMinutes = parseInt(document.querySelector(`.ba-late-input[data-id="${sid}"]`)?.value, 10) || 0;
       // لو الطالبة ليها حضور مسجل في نفس التاريخ، المواد الجديدة بتتدمج فيه بدل ما يتكرر
-      return saveAttendanceSession(db, sid, { day, date, subjects: subjectsMap, lateMinutes });
+      return saveAttendanceSession(db, sid, { day, date, subjects: subjectsMap, lateMinutes, subjectLate });
     }));
     const skipMsg = skippedCount ? ` (تم تجاهل ${skippedCount} بدون تحديد حالة)` : '';
     showToast(`✅ تم تسجيل الحضور لـ ${toSave.length} طالبة${skipMsg}`);
@@ -3554,7 +3577,8 @@ async function getStudentEligibilityStats(studentId) {
   const bonusScore = grades
     .filter(g => g.active !== false && (g.addType === 'subjectBonus' || g.addType === 'overallBonus'))
     .reduce((s, g) => s + Number(g.score || 0), 0);
-  const lateDeduction = sessions.reduce((acc, se) => acc + Number(se.lateMinutes || 0), 0) * LATE_DEDUCTION_PER_MINUTE;
+  const penaltyRules  = await loadPenaltyRules(db);
+  const lateDeduction = totalDeduction(sessions, studentId, penaltyRules).total;
   const earned = base.reduce((s, g) => s + Number(g.score || 0), 0) + bonusScore - lateDeduction;
   const max    = base.reduce((s, g) => s + Number(g.total || 0), 0);
   const gradePct = max > 0 ? Math.round(earned / max * 100) : null;
