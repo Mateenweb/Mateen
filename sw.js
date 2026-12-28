@@ -63,8 +63,8 @@ firebase.initializeApp({
   authDomain: "mateen-a122d.firebaseapp.com",
   projectId: "mateen-a122d",
   storageBucket: "mateen-a122d.firebasestorage.app",
-  messagingSenderId: "900503795090",
-  appId: "1:900503795090:web:a10d71638f09837cef2f47"
+  messagingSenderId: "90050379590",
+  appId: "1:90050379590:web:a10d71638f09837cef2f47"
 });
 
 const messaging = firebase.messaging();
