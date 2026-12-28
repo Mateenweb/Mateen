@@ -59,21 +59,42 @@ export function applyScheduleTo(target, days) {
 
 /**
  * Save one attendance record for one student.
- * If that student already has a session on the same date, the new subject statuses are
- * merged into it (so two people recording the same day never create duplicates).
- * Otherwise a new session is added (same shape the rest of the site already reads).
+ * - lateMinutes  = general lateness of the day (not tied to a subject)
+ * - subjectLate  = { subject: minutes } lateness of one specific subject; 0 clears that subject's lateness
+ * session.lateMinutes always stays the TOTAL (general + every subject), so every existing total,
+ * export and grade formula keeps working unchanged.
+ * If that student already has a session on the same date, the new data is merged into it
+ * (so several people can record the same day safely). Otherwise a new session is added.
  */
-export async function saveAttendanceSession(db, sid, { day, date, subjects, lateMinutes }) {
+export async function saveAttendanceSession(db, sid, { day, date, subjects, lateMinutes, subjectLate }) {
   const col = collection(db, 'students', sid, 'sessions');
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  const sl = {};                                              // entries typed now (0 allowed = clear)
+  Object.entries(subjectLate || {}).forEach(([k, v]) => { const n = Math.round(Number(v)); if (isFinite(n) && n >= 0) sl[k] = n; });
+  const general = Math.max(0, Number(lateMinutes) || 0);
   const existing = await getDocs(query(col, where('date', '==', date)));
   if (!existing.empty) {
     const ms = v => (typeof v === 'number' ? v : (v?.toMillis?.() ?? 0));   // createdAt قديم = Timestamp، وجديد = رقم
     const first = existing.docs.slice().sort((a, b) => ms(a.data().createdAt) - ms(b.data().createdAt))[0];
+    const d = first.data();
+    const oldSL = {};
+    Object.entries(d.subjectLate || {}).forEach(([k, v]) => { const n = Number(v); if (n > 0) oldSL[k] = n; });
+    const oldGeneral = Math.max(0, (Number(d.lateMinutes) || 0) - sum(oldSL));
+    const merged = { ...oldSL, ...sl };
+    Object.keys(merged).forEach(k => { if (!(merged[k] > 0)) delete merged[k]; });
     const patch = { day, date, subjects };
-    if (lateMinutes > 0) patch.lateMinutes = lateMinutes;
+    const touchesLate = general > 0 || Object.keys(sl).length > 0;
+    if (touchesLate) patch.lateMinutes = (general > 0 ? general : oldGeneral) + sum(merged);
+    if (Object.keys(sl).length) patch.subjectLate = merged;
     await setDoc(first.ref, patch, { merge: true });
+    // setDoc(merge) only adds map keys, it can't remove one: if a subject's lateness was cleared (0), rewrite that field
+    if (Object.keys(sl).some(k => !(sl[k] > 0)) || Object.keys(oldSL).some(k => !(k in merged))) {
+      await setDoc(first.ref, { subjectLate: merged }, { mergeFields: ['subjectLate'] });
+    }
     return 'merged';
   }
-  await addDoc(col, { day, date, subjects, lateMinutes: lateMinutes || 0, createdAt: Date.now() });
+  const fresh = {};
+  Object.entries(sl).forEach(([k, v]) => { if (v > 0) fresh[k] = v; });
+  await addDoc(col, { day, date, subjects, lateMinutes: general + sum(fresh), ...(Object.keys(fresh).length ? { subjectLate: fresh } : {}), createdAt: Date.now() });
   return 'added';
 }
