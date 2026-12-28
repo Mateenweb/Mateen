@@ -12,6 +12,7 @@ import { exportWord, exportPdf, exportAttendanceWord, exportAttendancePdf, expor
 import { fullDeleteUser } from "./delete-account.js";
 import { loadSubjectsFor } from "./subjects.js";
 import { uploadToCloudinary } from "./cloud-upload.js";
+import { mountMultiCert } from "./cert-multi.js";
 import { effectiveRole, mountTestModeSwitcher } from "./test-mode.js";
 import { loadAttendanceSchedule, saveAttendanceSchedule, applyScheduleTo, saveAttendanceSession } from "./attendance-schedule.js";
 import { openScheduleEditor } from "./schedule-editor.js";
@@ -3620,10 +3621,17 @@ window.issueBulkCertificates = async () => {
   showToast?.(`✅ اتفحصت ${checked} طالبة، اتصدرلها ${issued} شهادة${failed ? ` (فشل ${failed})` : ''}`);
 };
 
+// شهادة متعددة الخانات (قيم من جدول الدرجات) — بتتركّب مرة واحدة جوه نافذة الشهادات
+let _multiCert = null;
 window.openAutoCertModal = () => {
   document.getElementById('autoCertModal').style.display = 'flex';
   renderCertTemplateUI();
   renderCertStudentSelect();
+  const wrap = document.getElementById('multiCertWrap');
+  if (wrap) {
+    if (!_multiCert) _multiCert = mountMultiCert({ container: wrap, db, getStudents: () => allStudents, uploadToCloudinary, toast: showToast, getEligibility: getStudentEligibilityStats });
+    else _multiCert.refresh();
+  }
 };
 
 loadCertTemplate();

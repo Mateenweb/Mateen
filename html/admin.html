@@ -1028,7 +1028,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
-<script src="../js/admin-1.js?v=20261213" type="module"></script>
+<script src="../js/admin-1.js?v=20261221" type="module"></script>
 <script type="module" src="../js/notifications.js?v=20260723"></script>
 <script src="../js/sw-register.js?v=20260723"></script>
 
@@ -1638,7 +1638,7 @@ function formatSize(bytes) {
 
 <!-- ══ Modal نظام الشهادات التلقائي ══ -->
 <div id="autoCertModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)this.style.display='none'">
-  <div class="modal-box" style="width:min(94vw,620px);max-height:88vh;display:flex;flex-direction:column">
+  <div class="modal-box" style="width:min(96vw,860px);max-height:88vh;display:flex;flex-direction:column">
     <div class="modal-head">
       <span class="m-title">🖼️ نظام الشهادات التلقائي</span>
       <button class="m-close" onclick="document.getElementById('autoCertModal').style.display='none'">✕</button>
@@ -1691,6 +1691,9 @@ function formatSize(bytes) {
           <input type="number" id="certMinGrade" value="0" min="0" max="100" style="width:70px;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-family:inherit;font-size:13px">
           <button onclick="issueBulkCertificates()" class="btn-add-row">أصدري لكل المستحقات</button>
         </div>
+      </div>
+      <div style="margin-top:18px;border-top:2px solid var(--border);padding-top:16px">
+        <div id="multiCertWrap"></div>
       </div>
     </div>
   </div>
