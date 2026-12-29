@@ -15,6 +15,8 @@ import { uploadToCloudinary } from "./cloud-upload.js";
 import { mountMultiCert } from "./cert-multi.js";
 import { effectiveRole, mountTestModeSwitcher } from "./test-mode.js";
 import { loadAttendanceSchedule, saveAttendanceSchedule, applyScheduleTo, saveAttendanceSession } from "./attendance-schedule.js";
+import { resolveLevel, mountRecordLevelBar } from "./student-level.js";
+mountRecordLevelBar();
 import { openScheduleEditor } from "./schedule-editor.js";
 import { enhanceDateInput } from "./dual-date-picker.js";
 import { loadPenaltyRules } from "./penalty-store.js";
@@ -1104,7 +1106,7 @@ window.saveQuickAdd = async () => {
 
   try {
     await addDoc(collection(db, 'students', _quickAddStudentId, _quickAddType), {
-      title, date, note, fileUrl, createdAt: serverTimestamp(),
+      title, date, note, fileUrl, level: await resolveLevel(db, _quickAddStudentId), createdAt: serverTimestamp(),
     });
     document.getElementById('quickAddModal').style.display = 'none';
     document.getElementById('quickAddFileInput').value = '';
@@ -1188,8 +1190,8 @@ window.saveBulkCertAward = async () => {
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ...'; }
 
   try {
-    await Promise.all(ids.map(id =>
-      addDoc(collection(db, 'students', id, _bulkCAType), { title, date, note, fileUrl, createdAt: serverTimestamp() })
+    await Promise.all(ids.map(async id =>
+      addDoc(collection(db, 'students', id, _bulkCAType), { title, date, note, fileUrl, level: await resolveLevel(db, id), createdAt: serverTimestamp() })
     ));
     showToast(`✓ تمت الإضافة لـ ${ids.length} طالبة`);
     closeBulkCAModal();
@@ -2152,10 +2154,10 @@ window.saveBulkGrades = async () => {
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ...'; }
 
   try {
-    await Promise.all(checked.map(cb => {
+    await Promise.all(checked.map(async cb => {
       const sid   = cb.dataset.id;
       const score = Number(document.querySelector(`.bg-score[data-id="${sid}"]`)?.value || 0);
-      const payload = { label, subject, score, addType, createdAt: serverTimestamp() };
+      const payload = { label, subject, score, addType, level: await resolveLevel(db, sid), createdAt: serverTimestamp() };
       if (addType === 'subjectTotal') payload.total = total; // البونص مالوش توتال ثابت خالص
       return addDoc(collection(db, 'students', sid, 'grades'), payload);
     }));
@@ -2458,7 +2460,7 @@ window.saveEditExam = async () => {
 
   try {
     const scoreInputs = [...document.querySelectorAll('.ee-score')];
-    await Promise.all(scoreInputs.map(input => {
+    await Promise.all(scoreInputs.map(async input => {
       const gradeId   = input.dataset.gradeId;
       const studentId = input.dataset.studentId;
       const raw = input.value;
@@ -2473,7 +2475,7 @@ window.saveEditExam = async () => {
 
       // طالبة ملهاش درجة أصلًا — تتضاف بس لو المعلمة كتبت رقم في خانتها
       if (raw === '') return Promise.resolve();
-      const payload = { label: newLabel, subject: newSubject, addType: newAddType, score: Number(raw), createdAt: serverTimestamp() };
+      const payload = { label: newLabel, subject: newSubject, addType: newAddType, score: Number(raw), level: await resolveLevel(db, studentId), createdAt: serverTimestamp() };
       if (newAddType === 'subjectTotal') payload.total = newTotal;
       return addDoc(collection(db, 'students', studentId, 'grades'), payload);
     }));
@@ -3333,13 +3335,13 @@ window.confirmPasteAttendance = async () => {
 
   try {
     const subjNames = paGetSubjectLabels();
-    await Promise.all(segments.map(s => {
+    await Promise.all(segments.map(async s => {
       const subjects = {};
       s.periods.forEach((status, i) => {
         subjects[paPeriodLabel(subjNames, i)] = status;
       });
       return addDoc(collection(db, 'students', s.studentId, 'sessions'), {
-        day, date, subjects, createdAt: Date.now(),
+        day, date, subjects, level: await resolveLevel(db, s.studentId), createdAt: Date.now(),
       });
     }));
 
@@ -3545,6 +3547,7 @@ window.issueSingleCertificate = async () => {
     await addDoc(collection(db, 'students', studentId, 'certificates'), {
       title: subjectText || 'شهادة',
       fileUrl: url,
+      level: await resolveLevel(db, studentId),
       createdAt: serverTimestamp(),
     });
     showToast('✅ اتصدرت الشهادة وحُطت في ملف الطالبة');
@@ -3610,6 +3613,7 @@ window.issueBulkCertificates = async () => {
       await addDoc(collection(db, 'students', student.id, 'certificates'), {
         title: subjectText || 'شهادة',
         fileUrl: url,
+        level: await resolveLevel(db, student.id),
         createdAt: serverTimestamp(),
       });
       issued++;
@@ -3785,6 +3789,7 @@ window.issueSingleAward = async () => {
       title: subjectText || 'إجازة',
       date: dateText,
       fileUrl: url,
+      level: await resolveLevel(db, studentId),
       createdAt: serverTimestamp(),
     });
     showToast('✅ اتصدرت الإجازة وحُطت في ملف الطالبة');
@@ -3818,6 +3823,7 @@ window.issueBulkAwards = async () => {
         title: subjectText || 'إجازة',
         date: dateText,
         fileUrl: url,
+        level: await resolveLevel(db, student.id),
         createdAt: serverTimestamp(),
       });
       issued++;
@@ -4256,12 +4262,12 @@ window.confirmExcelAttendance = async () => {
   if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ...'; }
 
   try {
-    await Promise.all(rows.map(r => {
+    await Promise.all(rows.map(async r => {
       const subjects = {};
       r.periods.forEach((status, i) => { subjects[r.periodSubjects?.[i] || eaPeriodLabel(r.day, i)] = status; });
       return addDoc(collection(db, 'students', r.studentId, 'sessions'), {
         day: `${r.day} (${r.sheet})`,
-        date: r.date, subjects, createdAt: Date.now(),
+        date: r.date, subjects, level: await resolveLevel(db, r.studentId), createdAt: Date.now(),
       });
     }));
 

@@ -124,6 +124,13 @@
     </div>
   </div>
 
+  <div style="display:flex;gap:8px;align-items:center;justify-content:center;margin:8px 0;flex-wrap:wrap">
+    <label for="studentLevelFilter" style="font-weight:700">🎓 المستوى:</label>
+    <select id="studentLevelFilter" onchange="setStudentLevelFilter(this.value)" style="padding:6px 10px;border-radius:10px;border:1px solid #d8d2c0;font-family:inherit">
+      <option value="all">كل المستويات (الإجمالي)</option>
+    </select>
+  </div>
+
   <!-- Tabs -->
   <div class="stu-tabs-wrap">
     <div class="stu-tabs">
@@ -341,7 +348,7 @@
   </div>
 </div>
 
-<script src="../js/student-1.js?v=20261213" type="module"></script>
+<script src="../js/student-1.js?v=20261229" type="module"></script>
   <script type="module" src="../js/notifications.js?v=20260723"></script>
   <script src="../js/sw-register.js?v=20260723"></script>
 

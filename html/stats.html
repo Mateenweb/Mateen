@@ -138,6 +138,13 @@
       </div>
     </div>
 
+    <div style="display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap">
+      <label for="statsLevelFilter" style="font-weight:700">🎓 المستوى:</label>
+      <select id="statsLevelFilter" onchange="setStatsLevel(this.value)" style="padding:6px 10px;border-radius:10px;border:1px solid #d8d2c0;font-family:inherit">
+        <option value="all">كل المستويات (الإجمالي)</option>
+      </select>
+    </div>
+
     <!-- Tabs -->
     <div class="tabs">
       <button class="tab active" onclick="switchTab('attendance')">🗓 الحضور</button>
@@ -213,7 +220,7 @@
   </div>
 </div>
 
-<script type="module" src="../js/stats.js?v=20261221"></script>
+<script type="module" src="../js/stats.js?v=20261229"></script>
   <script type="module" src="../js/notifications.js?v=20260723"></script>
   <script src="../js/sw-register.js?v=20260723"></script>
 </body>

@@ -13,6 +13,8 @@ import { FIREBASE_CONFIG } from './config.js';
 import { loadSubjectsFor } from './subjects.js';
 import { effectiveRole, mountTestModeSwitcher } from './test-mode.js';
 import { loadAttendanceSchedule, applyScheduleTo, saveAttendanceSession } from './attendance-schedule.js';
+import { resolveLevel, mountRecordLevelBar, filterByLevel, levelOptionsHTML } from './student-level.js';
+mountRecordLevelBar();
 import { enhanceDateInput } from './dual-date-picker.js';
 import { loadPenaltyRules } from './penalty-store.js';
 import { totalDeduction } from './penalty-calc.js';
@@ -21,6 +23,20 @@ const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 let _isAdmin = false;
 let _studentId = '';
 let _sessions = [];
+// فلتر المستوى في صفحة الطالبة: 'all' = إجمالي كل المستويات
+let _lvl = 'all';
+let _rawSessions = [], _rawGrades = [], _rawCerts = [], _rawAwards = [];
+function _refreshLevelViews() {
+  _sessions = filterByLevel(_rawSessions, _lvl);
+  _lastGrades = filterByLevel(_rawGrades, _lvl);
+  renderSessions(_sessions);
+  updateStats(_sessions);
+  renderGrades(_lastGrades);
+  updateGradeAvg(_lastGrades);
+  renderCerts(filterByLevel(_rawCerts, _lvl));
+  renderAwards(filterByLevel(_rawAwards, _lvl));
+}
+window.setStudentLevelFilter = function (v) { _lvl = v === 'all' ? 'all' : Number(v); _refreshLevelViews(); };
 let _penaltyRules = [];   // قواعد خصم التأخير/الغياب (فاضية = الحساب القديم زي ما هو)
 let _lastGrades = [];
 
@@ -140,37 +156,34 @@ async function initPage(studentId, user, role) {
 
   // قواعد خصم التأخير/الغياب — لو مفيش قواعد الحساب القديم زي ما هو
   loadPenaltyRules(db).then(r => { _penaltyRules = r; if (_lastGrades.length) { renderGrades(_lastGrades); updateGradeAvg(_lastGrades); } });
+  { const sel = document.getElementById('studentLevelFilter'); if (sel) sel.innerHTML = levelOptionsHTML('all', { all: true }); }
 
   // Attendance
   const sessQ = query(collection(db,'students',studentId,'sessions'), orderBy('date','desc'));
   onSnapshot(sessQ, snap => {
-    const sessions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    _sessions = sessions;
-    renderSessions(sessions);
-    updateStats(sessions);
-    renderGrades(_lastGrades); // إعادة رسم الدرجات عشان خصم التأخير يتحدث لو الجلسات وصلت بعد الدرجات
-    updateGradeAvg(_lastGrades);
+    _rawSessions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    _refreshLevelViews(); // يعيد رسم الدرجات كمان عشان خصم التأخير يتحدث
   });
 
   // Grades
   const gradeQ = query(collection(db,'students',studentId,'grades'), orderBy('createdAt','desc'));
   onSnapshot(gradeQ, snap => {
-    const grades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    _lastGrades = grades;
-    renderGrades(grades);
-    updateGradeAvg(grades);
+    _rawGrades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    _refreshLevelViews();
   });
 
   // Certificates (شهاداتي)
   const certQ = query(collection(db,'students',studentId,'certificates'), orderBy('createdAt','desc'));
   onSnapshot(certQ, snap => {
-    renderCerts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    _rawCerts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    _refreshLevelViews();
   });
 
   // Awards / إجازات علمية (إجازاتي)
   const awardQ = query(collection(db,'students',studentId,'awards'), orderBy('createdAt','desc'));
   onSnapshot(awardQ, snap => {
-    renderAwards(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    _rawAwards = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    _refreshLevelViews();
   });
 
   // Hide Button Delete الحساب للأدمن/Teacher (f)/الnot/don'tرفة
@@ -447,6 +460,7 @@ function setupAdminGrades(studentId) {
     try {
       await addDoc(collection(db, 'students', studentId, 'grades'), {
         label, subject, score, total,
+        level: await resolveLevel(db, studentId),
         createdAt: serverTimestamp(),
       });
       form.style.display = 'none';
@@ -486,6 +500,7 @@ function setupAdminCerts(studentId) {
     try {
       await addDoc(collection(db, 'students', studentId, 'certificates'), {
         title, date, note,
+        level: await resolveLevel(db, studentId),
         createdAt: serverTimestamp(),
       });
       form.style.display = 'none';
@@ -525,6 +540,7 @@ function setupAdminAwards(studentId) {
     try {
       await addDoc(collection(db, 'students', studentId, 'awards'), {
         title, date, note,
+        level: await resolveLevel(db, studentId),
         createdAt: serverTimestamp(),
       });
       form.style.display = 'none';

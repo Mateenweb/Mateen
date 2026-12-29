@@ -17,6 +17,7 @@ import {
   getDeduction, getLateDeduction, getOverallMaxPossible, getOverallScore, getOverallPct, getGradeAvg
 } from './grades-calc.js';
 import { loadSubjects } from './subjects.js';
+import { recLevel, studentLevel, levelOptionsHTML } from './student-level.js';
 import { exportAttendanceExcel, exportAttendanceWord, exportAttendancePdf, exportGenericExcel, exportGenericWord, exportGenericPdf } from './export.js';
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
@@ -35,7 +36,26 @@ onAuthStateChanged(auth, async user => {
 });
 
 // ── Global Data ──────────────────────────────
-let allStudents = [];   // [{ id, name, sessions:[], grades:[] }]
+let allStudents = [];   // [{ id, name, sessions:[], grades:[] }]  (بعد فلتر المستوى)
+let baseStudents = [];  // كل الطالبات بكل سجلاتهن (كل المستويات)
+let statsLevel = 'all'; // 'all' = إجمالي كل المستويات، أو 1..4
+
+// فلتر المستوى: في مستوى معيّن تُحسب سجلات هذا المستوى فقط (السجل القديم بدون level = المستوى 2).
+// الطالبة تظهر لو لها سجلات في المستوى أو مستواها الحالي هو نفسه.
+function applyLevel() {
+  if (statsLevel === 'all') { allStudents = baseStudents; return; }
+  const lv = Number(statsLevel);
+  allStudents = baseStudents.map(s => ({
+    ...s,
+    sessions: s.sessions.filter(r => recLevel(r) === lv),
+    grades:   s.grades.filter(r => recLevel(r) === lv)
+  })).filter(s => s.sessions.length || s.grades.length || studentLevel(s) === lv);
+}
+window.setStatsLevel = function (v) {
+  statsLevel = v === 'all' ? 'all' : Number(v);
+  applyLevel();
+  renderAll();
+};
 let penaltyRules = [];  // قواعد خصم التأخير/الغياب المحفوظة (فاضية = الحساب القديم زي ما هو)
 
 // ── Load All Data ────────────────────────────
@@ -72,7 +92,10 @@ async function loadAll() {
   });
   const students = [...byIdentity.values()];
 
-  allStudents = students;
+  baseStudents = students;
+  applyLevel();
+  const lvSel = document.getElementById('statsLevelFilter');
+  if (lvSel) lvSel.innerHTML = levelOptionsHTML(statsLevel, { all: true });
   document.getElementById('loadingMsg').style.display = 'none';
   document.getElementById('mainContent').style.display = 'block';
 

@@ -3,6 +3,7 @@
 //  Stored in Firestore: attendanceConfig/weekly = { days: { 'الأحد': ['الفقه', ...] }, updatedAt, updatedBy }
 //  Read: any active account. Write: admin only (see firestore.rules).
 // ===========================
+import { resolveLevel } from './student-level.js';
 import { doc, getDoc, setDoc, addDoc, getDocs, collection, query, where, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 
@@ -95,6 +96,6 @@ export async function saveAttendanceSession(db, sid, { day, date, subjects, late
   }
   const fresh = {};
   Object.entries(sl).forEach(([k, v]) => { if (v > 0) fresh[k] = v; });
-  await addDoc(col, { day, date, subjects, lateMinutes: general + sum(fresh), ...(Object.keys(fresh).length ? { subjectLate: fresh } : {}), createdAt: Date.now() });
+  await addDoc(col, { day, date, subjects, lateMinutes: general + sum(fresh), ...(Object.keys(fresh).length ? { subjectLate: fresh } : {}), level: await resolveLevel(db, sid), createdAt: Date.now() });
   return 'added';
 }

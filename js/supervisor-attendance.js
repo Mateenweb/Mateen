@@ -9,6 +9,8 @@ import { getFirestore, collection, getDocs, query, orderBy }
 import { FIREBASE_CONFIG } from "./config.js";
 import { loadSubjectsFor } from "./subjects.js";
 import { loadAttendanceSchedule, DEFAULT_DAY_SUBJECTS, saveAttendanceSession } from "./attendance-schedule.js";
+import { mountRecordLevelBar } from "./student-level.js";
+mountRecordLevelBar();
 import { enhanceDateInput } from "./dual-date-picker.js";
 
 const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);

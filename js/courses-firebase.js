@@ -175,6 +175,7 @@ function renderLevelBar() {
     <button type="button" onclick="copyMatsToAllLevels()" title="نسخ المحتوى الحالي لباقي المستويات"
       style="padding:9px 14px;border-radius:12px;border:1.5px dashed var(--gold-dark,#b8860b);background:transparent;color:var(--gold-dark,#b8860b);font-family:inherit;font-size:12px;cursor:pointer">📋 نسخ المحتوى لكل المستويات</button>
     <a href="schedules-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🗓️ جداول الإتاحة</a>
+    <a href="student-levels.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🎓 مستوى الطالبة وسجلاتها</a>
     <a href="levels-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">👥 صلاحيات المستويات للطالبات</a>` : '');
 }
 

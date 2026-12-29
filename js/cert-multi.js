@@ -4,6 +4,7 @@
 //  - القيم بتتحسب من grades-calc.js (نفس حساب جدول الإحصائيات)
 //  - بتتحفظ في settings/gradesCertificateTemplate، والشهادة المصدرة في students/{id}/certificates
 // ===========================
+import { resolveLevel } from './student-level.js';
 import { doc, getDoc, setDoc, collection, getDocs, addDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { loadPenaltyRules } from './penalty-store.js';
@@ -262,7 +263,7 @@ export function mountMultiCert({ container, db, getStudents, uploadToCloudinary,
   async function issueOne(s, title, dateText) {
     const canvas = await renderCertificate(s, dateText);
     const url = await uploadToCloudinary(await canvasToFile(canvas));
-    await addDoc(collection(db, 'students', s.id, 'certificates'), { title: title || 'شهادة درجات', fileUrl: url, kind: 'grades', createdAt: serverTimestamp() });
+    await addDoc(collection(db, 'students', s.id, 'certificates'), { title: title || 'شهادة درجات', fileUrl: url, kind: 'grades', level: await resolveLevel(db, s.id), createdAt: serverTimestamp() });
     return url;
   }
   async function issue() {
