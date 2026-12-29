@@ -52,6 +52,7 @@ function render(sid, stu, uid, u) {
           ${LEVELS.map(l => `<option value="${l.n}" ${studentLevel(stu) === l.n ? 'selected' : ''}>${l.name}</option>`).join('')}</select></label>
       <a href="levels-admin.html" style="color:#8a5e3c">صلاحيات المستويات والجداول ←</a>
       <a href="student-levels.html" style="color:#8a5e3c">مستوى السجلات ←</a>
+      <a href="report.html?id=${encodeURIComponent(sid)}" target="_blank" style="color:#8a5e3c">📄 تقرير الطالبة (PDF) ←</a>
     </div>
     ${u ? `<div style="margin-top:10px"><div style="font-weight:700;margin-bottom:4px">🚫 أقسام ممنوعة على هذا الحساب (علّمي اللي تمنعيه):</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px 16px">${SECTIONS.map(([k, l]) => `<label style="cursor:pointer"><input type="checkbox" class="axSec" value="${k}" ${hidden.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
