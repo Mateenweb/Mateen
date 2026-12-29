@@ -135,18 +135,10 @@
 <div class="form-group">
 <label>نوع الحساب</label>
 <div class="reg-role-grid">
-<!--
-  معطّل مؤقتاً: حساب "أصدقاء متين" (student) — الأيقونة تظهر but/only لا تعمل ولا تتيح التسجيل
-  <button class="reg-role-btn active" onclick="selectRegRole('student',this)">
-  <div class="reg-role-icon">🌺</div>
-  <div class="reg-role-label">أصدقاء متين</div>
-  <div class="reg-role-desc">متابِعة للبرنامج</div>
-  </button>
--->
-<button class="reg-role-btn" style="opacity:0.45;cursor:not-allowed;pointer-events:none" disabled title="غير متاح حالياً">
+<button class="reg-role-btn" onclick="selectRegRole('student',this)">
 <div class="reg-role-icon">🌺</div>
 <div class="reg-role-label">أصدقاء متين</div>
-<div class="reg-role-desc">غير متاح حالياً</div>
+<div class="reg-role-desc">متابِعة للبرنامج — تحتاج موافقة الإدارة</div>
 </button>
 <button class="reg-role-btn active" onclick="selectRegRole('mateen',this)">
 <div class="reg-role-icon">📖</div>

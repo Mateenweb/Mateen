@@ -72,8 +72,9 @@ let regRole   = 'mateen';
 
 /* ── إعدادات كل Role ── */
 const ROLE_CONFIG = {
-  // معطّل مؤقتاً: حساب "أصدقاء متين" (student) — لا يُسمح بالتسجيل بهذا Role حالياً
-  // student:    { redirect: 'home.html', status: 'active',  needsApproval: false },
+  // أصدقاء متين: التسجيل مفعّل، ويحتاج موافقة الإدارة قبل الدخول
+  // (لو عاوزة دخول فوري بدون موافقة: status: 'active', needsApproval: false)
+  student:    { redirect: 'home.html', status: 'pending', needsApproval: true,  approvedBy: 'admin' },
   mateen:     { redirect: 'home.html', status: 'pending', needsApproval: true,  approvedBy: 'supervisor' },
   teacher:    { redirect: 'home.html', status: 'pending', needsApproval: true,  approvedBy: 'admin' },
   supervisor: { redirect: 'home.html', status: 'pending', needsApproval: true,  approvedBy: 'admin' },
@@ -243,8 +244,6 @@ window.doRegister = async () => {
 
   if (!name)            { showError('يرجى إدخال الاسم الكامل'); return; }
   if (!phone)           { showError('يرجى إدخال رقم الجوال'); return; }
-  // معطّل مؤقتاً: حساب "أصدقاء متين" (student)
-  if (regRole === 'student') { showError('هذا النوع من الحسابات غير متاح حالياً'); return; }
   if (regRole === 'teacher') {
     const subj = document.getElementById('regSubject').value;
     if (!subj) { showError('يرجى اختيار المادة التي تدرّسينها'); return; }
@@ -275,7 +274,7 @@ window.doRegister = async () => {
     /* Send/Submit Notification لكل Admin وSupervisors If الحساب محتاج موافقة */
     if (cfg.needsApproval) {
       try {
-        const roleLabelsNotif = { mateen:'بنت متين', teacher:'معلمة', supervisor:'مشرفة' };
+        const roleLabelsNotif = { student:'صديقة متين', mateen:'بنت متين', teacher:'معلمة', supervisor:'مشرفة' };
         const adminSnap = await getDocs(query(
           collection(db, 'users'),
           where('role', 'in', ['admin', 'supervisor'])

@@ -255,6 +255,7 @@ window.doAdd = async () => {
       type:     document.getElementById('fType').value,
       notes:    document.getElementById('fNotes').value.trim(),
       linkType: detectType(url),
+      audience: 'all',
       addedAt:  Date.now(),
       addedBy:  auth.currentUser.email,
     });
@@ -552,7 +553,9 @@ window.approveUser = async id => {
   // غير بنات متين → قبول مباشر بدون Modal
   if (role !== 'mateen') {
     if (!confirm(`قبول حساب "${name}"؟`)) return;
-    await updateDoc(doc(db, 'users', id), { status: 'active' });
+    // أصدقاء متين: التحاق تلقائي بمواد التسجيل، وإلا صفحة المواد هتظهر لهم فاضية
+    const extra = role === 'student' ? { enrolledSubjects: await loadSubjectsFor('inEnrollment') } : {};
+    await updateDoc(doc(db, 'users', id), { status: 'active', ...extra });
     showToast('✓ تم قبول الحساب');
     return;
   }
@@ -1541,7 +1544,7 @@ window.renderAllUsers = () => {
       <td><select style="border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:12px;padding:2px 6px;background:var(--beige);"
           onchange="userFieldUpdate('${u.id}','role',this.value)">
         <option value="mateen"  ${u.role==='mateen'  ?'selected':''}>بنت متين</option>
-        <option value="student" ${u.role==='student' ?'selected':''}>طالبة عادية</option>
+        <option value="student" ${u.role==='student' ?'selected':''}>أصدقاء متين</option>
         <option value="teacher" ${u.role==='teacher' ?'selected':''}>معلمة</option>
         <option value="supervisor" ${u.role==='supervisor'?'selected':''}>مشرفة</option>
         <option value="admin"   ${u.role==='admin'   ?'selected':''}>إدارة</option>
@@ -1669,7 +1672,7 @@ onSnapshot(query(collection(db,'news'), orderBy('createdAt','desc')), snap => {
       ? '<span style="background:#dcfce7;color:#15803d;font-size:11px;padding:2px 8px;border-radius:8px">🌐 للجميع</span>'
       : '<span style="background:#f1f5f9;color:#64748b;font-size:11px;padding:2px 8px;border-radius:8px">🔒 للمسجلات</span>';
     const pinBadge = n.pinned ? '<span style="background:#fef9c3;color:#854d0e;font-size:11px;padding:2px 8px;border-radius:8px">📌 مثبت</span>' : '';
-    const roleLabels = { student: '🎓 طالبات', teacher: '👩‍🏫 معلمات', supervisor: '🧑‍💼 مشرفات', admin: '🛡️ أدمن' };
+    const roleLabels = { student: '🤝 أصدقاء متين', teacher: '👩‍🏫 معلمات', supervisor: '🧑‍💼 مشرفات', admin: '🛡️ أدمن' };
     const rolesBadge = (n.targetRoles && n.targetRoles.length)
       ? `<span style="background:#ede0cc;color:#5c3d2e;font-size:11px;padding:2px 8px;border-radius:8px">${n.targetRoles.map(r => roleLabels[r] || r).join('، ')}</span>`
       : '';
@@ -2178,7 +2181,22 @@ window.userFieldUpdate = async (uid, field, value) => {
     return;
   }
   try {
+    if (field === 'name') {
+      value = String(value || '').trim();
+      if (!value) { alert('الاسم لا يمكن أن يكون فارغاً'); filterUsersTable(); return; }
+    }
     await updateDoc(doc(db, 'users', uid), { [field]: value });
+    // تغيير الاسم يشمل ملف الطالبة المرتبط (الإحصائيات والحضور والشهادات بتقرأ من students)
+    if (field === 'name') {
+      try {
+        const ids = new Set();
+        const us = await getDoc(doc(db, 'users', uid));
+        if (us.exists() && us.data().linkedStudentId) ids.add(us.data().linkedStudentId);
+        const linked = await getDocs(query(collection(db, 'students'), where('uid', '==', uid)));
+        linked.docs.forEach(d => ids.add(d.id));
+        await Promise.all([...ids].map(id => updateDoc(doc(db, 'students', id), { name: value })));
+      } catch (e) { console.warn('تعذّر تحديث اسم ملف الطالبة المرتبط:', e); }
+    }
     if (field === 'role' || field === 'status') {
       filterUsersTable();
     }
@@ -2207,7 +2225,7 @@ async function loadDeletionRequests() {
     badge.textContent = snap.size;
     badge.style.display = 'inline-block';
 
-    const roleLabels = { mateen:'بنت متين', student:'طالبة عادية', teacher:'معلمة', supervisor:'مشرفة', admin:'إدارة' };
+    const roleLabels = { mateen:'بنت متين', student:'أصدقاء متين', teacher:'معلمة', supervisor:'مشرفة', admin:'إدارة' };
 
     container.innerHTML = snap.docs.map(d => {
       const r = { id: d.id, ...d.data() };
