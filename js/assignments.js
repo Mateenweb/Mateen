@@ -9,6 +9,7 @@ import { getFirestore, collection, doc, addDoc, getDoc, getDocs, updateDoc, dele
          query, where, orderBy, onSnapshot, serverTimestamp, Timestamp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
+import { getAudienceCtx, audConstraint } from "./audience.js";
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -51,7 +52,12 @@ export async function addAssignment({ materialId, course, title, description, al
     throw new Error('اختاري وسيلة تسليم واحدة على الأقل');
   }
 
+  // الواجب بيورّث جمهور المحاضرة اللي تبعها
+  let audience = 'all';
+  try { const m = await getDoc(doc(db, 'materials', materialId)); if (m.exists() && m.data().audience) audience = m.data().audience; } catch (e) { /* للكل */ }
+
   return await addDoc(collection(db, 'assignments'), {
+    audience,
     materialId, course, title, description: description || '',
     kind: isExam ? 'exam' : 'homework',
     examLink: isExam ? examLink : null,
@@ -64,13 +70,20 @@ export async function addAssignment({ materialId, course, title, description, al
 
 // ── جلب واجبات محاضرة معينة ──────────────────────────────────
 export async function getAssignmentsForMaterial(materialId) {
-  const q = query(collection(db, 'assignments'), where('materialId', '==', materialId));
+  const c = audConstraint(await getAudienceCtx());
+  const q = query(collection(db, 'assignments'), where('materialId', '==', materialId), ...(c ? [c] : []));
   const snap = await getDocs(q);
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
 // ── جلب كل واجبات مادة معينة (لصفحة المعلمة) ─────────────────
 export async function getAssignmentsForCourse(course) {
+  const c = audConstraint(await getAudienceCtx());
+  if (c) { // الحماية شغّالة: من غير orderBy (نرتّب هنا) عشان ما نحتاجش index مركّب
+    const snap = await getDocs(query(collection(db, 'assignments'), where('course', '==', course), c));
+    const ts = x => (x.createdAt && x.createdAt.seconds) || 0;
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ts(b) - ts(a));
+  }
   const q = query(collection(db, 'assignments'), where('course', '==', course), orderBy('createdAt', 'desc'));
   const snap = await getDocs(q);
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));

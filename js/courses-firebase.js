@@ -2,10 +2,11 @@ import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
-import { getFirestore, collection, query, orderBy, onSnapshot, addDoc, getDoc, doc, updateDoc, deleteDoc, arrayUnion, getDocs, setDoc }
+import { getFirestore, collection, query, orderBy, where, onSnapshot, addDoc, getDoc, doc, updateDoc, deleteDoc, arrayUnion, getDocs, setDoc, writeBatch }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
 import { effectiveRole, mountTestModeSwitcher } from "./test-mode.js";
+import { getAudienceCtx, audConstraint, audienceOptionsHTML } from "./audience.js";
 import { renderAssignmentsSection, renderLectureAssignmentControls } from "./assignments-ui.js";
 import { deleteAssignmentsForMaterial } from "./assignments.js";
 import { uploadToCloudinary } from "./cloud-upload.js";
@@ -176,6 +177,7 @@ function renderLevelBar() {
       style="padding:9px 14px;border-radius:12px;border:1.5px dashed var(--gold-dark,#b8860b);background:transparent;color:var(--gold-dark,#b8860b);font-family:inherit;font-size:12px;cursor:pointer">📋 نسخ المحتوى لكل المستويات</button>
     <a href="schedules-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🗓️ جداول الإتاحة</a>
     <a href="student-levels.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🎓 مستوى الطالبة وسجلاتها</a>
+    <a href="audience-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🔒 حماية الجمهور</a>
     <a href="levels-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">👥 صلاحيات المستويات للطالبات</a>` : '');
 }
 
@@ -682,6 +684,7 @@ window.openEditModal = (id) => {
   document.getElementById('editCourseUrl').value   = m.url;
   document.getElementById('editCourseNotes').value = m.notes || '';
   const _eL = document.getElementById('editCourseLevel'); if (_eL) _eL.value = String(matLevel(m));
+  const _eA = document.getElementById('editCourseAudience'); if (_eA) _eA.value = m.audience || 'all';
   const _eR = document.getElementById('editCourseRelease');
   if (_eR) { const d = m.releaseAt ? new Date(m.releaseAt - new Date(m.releaseAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; _eR.value = d; }
   document.getElementById('editCourseErr').style.display = 'none';
@@ -726,6 +729,7 @@ window.submitEditCourse = async () => {
     await updateDoc(doc(db, 'materials', id), {
       title, course, type, url, notes,
       level: Number(document.getElementById('editCourseLevel')?.value) || activeLevel,
+      audience: document.getElementById('editCourseAudience')?.value || 'all',
       releaseAt: _rel ? new Date(_rel).getTime() : null
     });
     document.getElementById('editCourseModal').style.display = 'none';
@@ -798,6 +802,7 @@ onAuthStateChanged(auth, async user => {
   }
 
   userLevelAccess = (data.levelAccess && typeof data.levelAccess === 'object') ? data.levelAccess : { '2': 'full' };
+  startMatsListener();
   unlockedLectures = new Set(Array.isArray(data.lectureUnlocks) ? data.lectureUnlocks : []);
   schedulesById = {};
   for (const id of [...new Set(Object.values(userLevelAccess).map(v => v && typeof v === 'object' ? v.scheduleId : null).filter(Boolean))]) {
@@ -912,6 +917,7 @@ window.submitNewCourse = async () => {
       title: finalTitle, course, type, url, notes,
       ...(lectureNumber != null ? { lectureNumber } : {}),
       level: Number(document.getElementById('newCourseLevel')?.value) || activeLevel,
+      audience: document.getElementById('newCourseAudience')?.value || 'all',
       ...(document.getElementById('newCourseRelease')?.value ? { releaseAt: new Date(document.getElementById('newCourseRelease').value).getTime() } : {}),
       addedAt: Date.now(),
       addedBy: auth.currentUser.email,
@@ -948,22 +954,30 @@ window.submitNewCourse = async () => {
 let authReady = false;
 let pendingRender = false;
 
-onSnapshot(query(collection(db, 'materials'), orderBy('addedAt', 'desc')), snap => {
-  rawMats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  recompute();
-  if (authReady) {
-    window.filterMats();
-    renderModalMats();
-  } else {
-    pendingRender = true;
-  }
-}, err => {
-  // المشرفة غير مسموح لها بقراءة المحتوى (من القواعد): نكمل بقائمة فاضية بدل ما يظهر خطأ
-  console.warn('materials listener:', err?.code || err);
-  rawMats = [];
-  recompute();
-  if (authReady) { window.filterMats(); renderModalMats(); } else { pendingRender = true; }
-});
+// الاستماع للمواد بيبدأ بعد ما نعرف الدور وهل حماية الجمهور شغّالة (القواعد ترفض الاستعلام غير المفلتر لحساب طالبة بعد التفعيل)
+let _matsUnsub = null;
+async function startMatsListener() {
+  if (_matsUnsub) { try { _matsUnsub(); } catch (e) { /* يتجاهل */ } _matsUnsub = null; }
+  const c = audConstraint(await getAudienceCtx());
+  const q = c ? query(collection(db, 'materials'), c) : query(collection(db, 'materials'), orderBy('addedAt', 'desc'));
+  _matsUnsub = onSnapshot(q, snap => {
+    rawMats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (c) rawMats.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+    recompute();
+    if (authReady) {
+      window.filterMats();
+      renderModalMats();
+    } else {
+      pendingRender = true;
+    }
+  }, err => {
+    // المشرفة غير مسموح لها بقراءة المحتوى (من القواعد): نكمل بقائمة فاضية بدل ما يظهر خطأ
+    console.warn('materials listener:', err?.code || err);
+    rawMats = [];
+    recompute();
+    if (authReady) { window.filterMats(); renderModalMats(); } else { pendingRender = true; }
+  });
+}
 
 // =============================================
 // إدارة Subjects الرئيسية (subjects collection)

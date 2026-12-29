@@ -200,6 +200,12 @@
     <div style="display:flex;flex-direction:column;gap:14px;">
       <input type="hidden" id="addLibSection"/>
       <input type="hidden" id="addLibCourseId"/>
+      <div id="libAudienceWrap">
+        <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px;">🎯 مين يشوف هذا المحتوى <span style="font-size:11px;color:var(--text-mid)">(أقسام الدورات ورياض متين تتبع جمهور القسم)</span></label>
+        <select id="addLibAudience" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;">
+          <option value="all">للكل</option><option value="friends">أصدقاء متين فقط</option><option value="girls">بنات متين فقط</option>
+        </select>
+      </div>
       <div id="libSubjectWrap" style="display:none">
         <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px;">المادة <span style="color:#c0392b">*</span></label>
         <input id="addLibSubject" type="text" oninput="updateLibLectureOptions()" placeholder="اكتبي اسم المادة" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;">
@@ -344,6 +350,12 @@
       <div>
         <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">المستوى</label>
         <input id="crsLevel" type="text" placeholder="مثال: مبتدئات" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;">
+      </div>
+      <div style="margin-top:12px">
+        <label style="font-size:13px;font-weight:700">🎯 مين يشوف هذا القسم</label>
+        <select id="crsAudience" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;">
+          <option value="all">للكل</option><option value="friends">أصدقاء متين فقط</option><option value="girls">بنات متين فقط</option>
+        </select>
       </div>
       <div id="addCourseContainerErr" style="display:none;color:#c0392b;font-size:13px;"></div>
       <button id="addCourseContainerSubmit" onclick="submitNewCourseContainer()"
@@ -497,5 +509,6 @@
 <script type="module" src="../js/library-firebase.js?v=20260723"></script>
 <script type="module" src="../js/notifications.js?v=20260723"></script>
 <script src="../js/sw-register.js?v=20260723"></script>
+<script type="module" src="../js/section-guard.js"></script>
 </body>
 </html>

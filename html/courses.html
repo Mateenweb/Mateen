@@ -169,6 +169,12 @@
                 <input id="newCourseRelease" type="datetime-local" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"/>
               </div>
             </div>
+            <div style="margin-top:10px">
+              <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">🎯 مين يشوف هذا المحتوى</label>
+              <select id="newCourseAudience" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box">
+                <option value="all">للكل</option><option value="friends">أصدقاء متين فقط</option><option value="girls">بنات متين فقط</option>
+              </select>
+            </div>
             <div style="display:flex;gap:10px;">
               <div style="flex:1;min-width:0">
                 <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">رقم المحاضرة</label>
@@ -795,6 +801,12 @@
             <input id="editCourseRelease" type="datetime-local" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;box-sizing:border-box"/>
           </div>
         </div>
+            <div style="margin-top:10px">
+              <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px">🎯 مين يشوف هذا المحتوى</label>
+              <select id="editCourseAudience" style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box">
+                <option value="all">للكل</option><option value="friends">أصدقاء متين فقط</option><option value="girls">بنات متين فقط</option>
+              </select>
+            </div>
         <div id="editCourseErr" style="display:none;color:#c0392b;font-size:13px;"></div>
         <button id="editCourseSubmit" onclick="window.submitEditCourse()" style="background:var(--green-dark);color:white;border:none;padding:12px;border-radius:10px;font-family:inherit;font-size:15px;cursor:pointer;font-weight:700;">
           <i class="ti ti-device-floppy"></i> حفظ التعديلات
@@ -882,5 +894,6 @@
   <script src="../js/sw-register.js?v=20260723"></script>
 <script src="../js/tour.js?v=20260723"></script>
 
+<script type="module" src="../js/section-guard.js"></script>
 </body>
 </html>

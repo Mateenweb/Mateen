@@ -3,9 +3,10 @@ import { initializeApp, getApps, getApp }
 import { getAuth, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { getFirestore, collection, onSnapshot, addDoc, updateDoc,
-         deleteDoc, doc, getDoc, orderBy, query, serverTimestamp }
+         deleteDoc, doc, getDoc, getDocs, setDoc, writeBatch, where, orderBy, query, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
+import { getAudienceCtx, audConstraint } from "./audience.js";
 import { renderAssignmentsSection } from "./assignments-ui.js";
 import { deleteAssignmentsForMaterial } from "./assignments.js";
 import { uploadToCloudinary } from "./cloud-upload.js";
@@ -212,6 +213,7 @@ function groupTileHTML(item, kind) {
       <div style="height:70px;background:${item.color || 'linear-gradient(135deg,#5c3d2e,#8a5e3c)'};display:flex;align-items:center;padding:0 14px;gap:10px">
         <div style="width:44px;height:44px;border-radius:10px;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${icon}</div>
         <div style="color:white;font-weight:700;font-size:14px">${item.name}</div>
+        ${(item.audience && item.audience !== 'all' && currentRole !== 'student' && currentRole !== 'mateen') ? `<span style="margin-right:auto;background:rgba(255,255,255,.25);color:#fff;font-size:10px;padding:2px 8px;border-radius:10px">${AUDIENCES[item.audience] || ''}</span>` : ''}
       </div>
       <div class="lib-card-body" style="padding:12px">
         <div class="lib-card-notes" style="margin:0">${item.desc || ''}</div>
@@ -236,31 +238,59 @@ function renderGroupsGrid(kind) {
 }
 
 // ══ مستمعات Firestore ══
+//
+// حماية الجمهور (أصدقاء متين / بنات متين): كل حاوية ومحتوى عليه حقل audience = all | friends | girls.
+// الحماية الحقيقية في قواعد Firestore، وبتشتغل لما الإدارة تفعّلها من زر "حماية الجمهور" (settings/libraryAudience).
+// بعد التفعيل: الطالبة بتطلب بس المحتوى المسموح لها (where audience in [...]) وإلا القاعدة ترفض الاستعلام.
+const AUDIENCES = { all: 'للكل', friends: 'أصدقاء متين فقط', girls: 'بنات متين فقط' };
+let audienceEnforced = false;
+let _unsubs = [];
+const allowedAudiences = () => currentRole === 'student' ? ['all', 'friends'] : currentRole === 'mateen' ? ['all', 'girls'] : null;
+const byField = (f, dir) => (a, b) => dir === 'asc' ? (a[f] || 0) - (b[f] || 0) : (b[f] || 0) - (a[f] || 0);
+// استعلام مع (أو بدون) فلتر الجمهور؛ لما الحماية شغّالة نرتّب في المتصفح عشان ما نحتاجش index مركّب
+function audQuery(colName, dir) {
+  const allowed = allowedAudiences();
+  if (audienceEnforced && allowed) return { q: query(collection(db, colName), where('audience', 'in', allowed)), sortClient: true };
+  return { q: query(collection(db, colName), orderBy('addedAt', dir)), sortClient: false };
+}
 
-// 1. Library متين — من libraryMaterials collection (منفصل تمامًا عن materials المواد العلمية)
-onSnapshot(query(collection(db, 'libraryMaterials'), orderBy('addedAt', 'desc')), snap => {
-  allLibMats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  window.renderLibMats();
-  if (window._openGroupId) window.openGroupDetailModal(window._openGroupId, window._openGroupKind, true);
-}, onDenied('libraryMaterials'));
+function startListeners() {
+  _unsubs.forEach(u => { try { u(); } catch (e) { /* يتجاهل */ } });
+  _unsubs = [];
 
-// 2. الأقسام الأخرى — من libraryItems collection
-onSnapshot(query(collection(db, 'libraryItems'), orderBy('addedAt', 'desc')), snap => {
-  allLibExtra = { enrichment: [], podcast: [] };
-  snap.docs.forEach(d => {
-    const data = { id: d.id, ...d.data() };
-    if (allLibExtra[data.section] !== undefined) allLibExtra[data.section].push(data);
+  // 1. Library متين — من libraryMaterials collection (منفصل تمامًا عن materials المواد العلمية)
+  { const { q, sortClient } = audQuery('libraryMaterials', 'desc');
+    _unsubs.push(onSnapshot(q, snap => {
+      allLibMats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (sortClient) allLibMats.sort(byField('addedAt', 'desc'));
+      window.renderLibMats();
+      if (window._openGroupId) window.openGroupDetailModal(window._openGroupId, window._openGroupKind, true);
+    }, onDenied('libraryMaterials'))); }
+
+  // 2. الأقسام الأخرى — من libraryItems collection (غير مشمولة بحماية الجمهور)
+  // الإثراء والبودكاست: حماية الجمهور بتاعتها من settings/audienceContent (صفحة audience-admin.html)
+  getAudienceCtx().then(ctx => {
+    const c = audConstraint(ctx);
+    const q = c ? query(collection(db, 'libraryItems'), c) : query(collection(db, 'libraryItems'), orderBy('addedAt', 'desc'));
+    _unsubs.push(onSnapshot(q, snap => {
+      allLibExtra = { enrichment: [], podcast: [] };
+      const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (c) docs.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+      docs.forEach(data => { if (allLibExtra[data.section] !== undefined) allLibExtra[data.section].push(data); });
+      ['enrichment', 'podcast'].forEach(renderSection);
+    }, onDenied('libraryItems')));
   });
-  ['enrichment', 'podcast'].forEach(renderSection);
-}, onDenied('libraryItems'));
 
-// 3. حاويات الدورات ورياض متين
-Object.keys(GROUP_CONFIG).forEach(kind => {
-  onSnapshot(query(collection(db, GROUP_CONFIG[kind].collection), orderBy('addedAt', 'asc')), snap => {
-    allGroups[kind] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    renderGroupsGrid(kind);
-  }, onDenied(kind));
-});
+  // 3. حاويات الدورات ورياض متين
+  Object.keys(GROUP_CONFIG).forEach(kind => {
+    const { q, sortClient } = audQuery(GROUP_CONFIG[kind].collection, 'asc');
+    _unsubs.push(onSnapshot(q, snap => {
+      allGroups[kind] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (sortClient) allGroups[kind].sort(byField('addedAt', 'asc'));
+      renderGroupsGrid(kind);
+    }, onDenied(kind)));
+  });
+}
 
 // ══ Auth ══
 onAuthStateChanged(auth, async user => {
@@ -269,6 +299,13 @@ onAuthStateChanged(auth, async user => {
     const snap = await getDoc(doc(db, 'users', user.uid));
     currentRole = snap.exists() ? (snap.data().role || null) : null;
   }
+  audienceEnforced = false;
+  if (user) {
+    try { const f = await getDoc(doc(db, 'settings', 'libraryAudience')); audienceEnforced = f.exists() && f.data().enforced === true; }
+    catch (e) { /* لو ما قدرناش نقرأ العلم نتصرف كأن الحماية مقفولة */ }
+  }
+  startListeners();
+  mountAudiencePanel();
   window.renderLibMats();
   ['enrichment', 'podcast'].forEach(renderSection);
   Object.keys(GROUP_CONFIG).forEach(renderGroupsGrid);
@@ -316,6 +353,7 @@ window.openAddCourseContainerModal = (kind = 'courses') => {
   ['crsName','crsIconData','crsIconUrl','crsDesc','crsMeetings','crsWeeks','crsLevel'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
+  { const a = document.getElementById('crsAudience'); if (a) a.value = 'all'; }
   document.getElementById('crsIconPreview').innerHTML = '<i class="ti ti-photo" style="font-size:24px;color:var(--text-mid);"></i>';
   document.getElementById('addCourseContainerErr').style.display = 'none';
   document.getElementById('addCourseContainerModal').style.display = 'flex';
@@ -345,6 +383,7 @@ window.submitNewCourseContainer = async () => {
       meetings: document.getElementById('crsMeetings').value.trim(),
       weeks:    document.getElementById('crsWeeks').value.trim(),
       level:    document.getElementById('crsLevel').value.trim(),
+      audience: document.getElementById('crsAudience')?.value || 'all',
       addedAt: Date.now(),
       addedBy: auth.currentUser?.email || '',
     });
@@ -387,6 +426,13 @@ window.openGroupDetailModal = (groupId, kind = 'courses', keepOpenSilent) => {
         <button onclick="openAddLibModal('${kind}','${groupId}')" class="btn-add-lib" style="margin-bottom:16px">
           <i class="ti ti-plus"></i> ${cfg.addContentLabel}
         </button>` : ''}
+      ${isFullAdmin() ? `
+        <div style="margin:0 0 14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span style="font-size:13px;font-weight:700">🎯 مين يشوف هذا القسم:</span>
+          <select onchange="setGroupAudience('${groupId}','${kind}',this.value)" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);font-family:inherit">
+            ${Object.entries(AUDIENCES).map(([k, v]) => `<option value="${k}" ${(item.audience || 'all') === k ? 'selected' : ''}>${v}</option>`).join('')}
+          </select>
+        </div>` : ''}
       ${matsHTML}
       ${isFullAdmin() ? `
         <button onclick="confirmDeleteGroup('${groupId}','${item.name.replace(/'/g,"\\'")}','${kind}')" style="margin-top:16px;width:100%;padding:8px;border:1px solid #c0392b;background:transparent;color:#c0392b;border-radius:8px;font-family:inherit;font-size:13px;cursor:pointer">
@@ -395,6 +441,22 @@ window.openGroupDetailModal = (groupId, kind = 'courses', keepOpenSilent) => {
     </div>`;
 
   if (!keepOpenSilent) document.getElementById('courseDetailModal').style.display = 'flex';
+};
+
+// تغيير جمهور حاوية + تطبيقه على كل محتواها (الحماية بتقرا من المحتوى نفسه)
+window.setGroupAudience = async (groupId, kind, value) => {
+  if (!AUDIENCES[value]) return;
+  const cfg = GROUP_CONFIG[kind];
+  try {
+    await updateDoc(doc(db, cfg.collection, groupId), { audience: value });
+    const mats = allLibMats.filter(m => m[cfg.matsField] === groupId);
+    for (let i = 0; i < mats.length; i += 400) {
+      const b = writeBatch(db);
+      mats.slice(i, i + 400).forEach(m => b.update(doc(db, 'libraryMaterials', m.id), { audience: value }));
+      await b.commit();
+    }
+    notifyAdded('تم تغيير الجمهور');
+  } catch (e) { alert('تعذّر تغيير الجمهور: ' + e.message); }
 };
 
 window.confirmDeleteGroup = async (groupId, name, kind = 'courses') => {
@@ -503,19 +565,23 @@ window.submitAddLib = async () => {
       await addDoc(collection(db, 'libraryMaterials'), {
         title, type, url, notes,
         course: document.getElementById('addLibSubject').value,
+        audience: document.getElementById('addLibAudience')?.value || 'all',
         ...(lectureNumber != null ? { lectureNumber } : {}),
         addedAt: Date.now(),
       });
     } else if (GROUP_CONFIG[section]) {
       const groupId = document.getElementById('addLibCourseId').value;
       const field = GROUP_CONFIG[section].matsField;
+      // المحتوى بيورّث جمهور الحاوية (الحماية بتتم على المحتوى نفسه)
+      const grp = (allGroups[section] || []).find(g => g.id === groupId);
       await addDoc(collection(db, 'libraryMaterials'), {
         title, type, url, notes, [field]: groupId,
+        audience: grp?.audience || 'all',
         ...(lectureNumber != null ? { lectureNumber } : {}),
         addedAt: Date.now(),
       });
     } else {
-      await addDoc(collection(db, 'libraryItems'), { title, type, url, notes, section, addedAt: Date.now() });
+      await addDoc(collection(db, 'libraryItems'), { title, type, url, notes, section, audience: document.getElementById('addLibAudience')?.value || 'all', addedAt: Date.now() });
     }
     document.getElementById('addLibModal').style.display = 'none';
     notifyAdded('تمت إضافة المحتوى');
@@ -659,3 +725,58 @@ window.executeDeleteLib = async () => {
   } catch(e) { alert('خطأ في الحذف: ' + e.message); }
   btn.disabled = false; btn.innerHTML = '<i class="ti ti-trash"></i> حذف';
 };
+
+
+// ══ لوحة "حماية الجمهور" (للأدمن فقط) ══
+function mountAudiencePanel() {
+  document.getElementById('audPanel')?.remove();
+  if (!isFullAdmin()) return;
+  const host = document.querySelector('.lib-tabs') || document.querySelector('.lib-tab')?.parentElement;
+  if (!host) return;
+  const box = document.createElement('div');
+  box.id = 'audPanel';
+  box.style.cssText = 'margin:10px 0;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:#fff;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+  box.innerHTML = `<span>🔒 حماية الجمهور (أصدقاء/بنات متين): <b>${audienceEnforced ? 'شغّالة' : 'مقفولة'}</b></span>
+    <button id="audToggle" style="padding:6px 14px;border-radius:10px;border:0;cursor:pointer;font-family:inherit;color:#fff;background:${audienceEnforced ? '#c0392b' : '#2e7d4f'}">${audienceEnforced ? 'إيقاف الحماية' : 'تجهيز وتفعيل الحماية'}</button>
+    <span id="audMsg" style="color:var(--text-mid)"></span>`;
+  host.parentElement.insertBefore(box, host.nextSibling);
+  document.getElementById('audToggle').onclick = audienceEnforced ? disableAudience : enableAudience;
+}
+
+async function enableAudience() {
+  if (!confirm('هيتم تجهيز كل المحتوى القديم (للكل) ثم تفعيل الحماية. تأكدي إنك نشرتي قواعد Firestore الجديدة الأول. متابعة؟')) return;
+  const msg = document.getElementById('audMsg'), btn = document.getElementById('audToggle');
+  btn.disabled = true; msg.textContent = 'جارٍ التجهيز…';
+  try {
+    // 1) الحاويات اللي ما عليهاش audience → للكل
+    const grpAud = {};
+    for (const kind of Object.keys(GROUP_CONFIG)) {
+      const snap = await getDocs(collection(db, GROUP_CONFIG[kind].collection));
+      const todo = [];
+      snap.docs.forEach(d => { const a = d.data().audience; grpAud[kind + ':' + d.id] = a || 'all'; if (!a) todo.push(d.ref); });
+      for (let i = 0; i < todo.length; i += 400) { const b = writeBatch(db); todo.slice(i, i + 400).forEach(r => b.update(r, { audience: 'all' })); await b.commit(); }
+    }
+    // 2) المحتوى: يورّث جمهور حاويته، وإلا للكل
+    const ms = await getDocs(collection(db, 'libraryMaterials'));
+    const todoM = [];
+    ms.docs.forEach(d => {
+      const m = d.data(); if (m.audience) return;
+      let a = 'all';
+      for (const kind of Object.keys(GROUP_CONFIG)) { const gid = m[GROUP_CONFIG[kind].matsField]; if (gid) a = grpAud[kind + ':' + gid] || 'all'; }
+      todoM.push({ ref: d.ref, a });
+    });
+    for (let i = 0; i < todoM.length; i += 400) { const b = writeBatch(db); todoM.slice(i, i + 400).forEach(x => b.update(x.ref, { audience: x.a })); await b.commit(); }
+    // 3) تفعيل
+    await setDoc(doc(db, 'settings', 'libraryAudience'), { enforced: true, updatedAt: Date.now() }, { merge: true });
+    audienceEnforced = true; msg.textContent = `تم ✅ (جُهّز ${todoM.length} محتوى)`;
+    startListeners(); mountAudiencePanel();
+  } catch (e) { console.error(e); msg.textContent = 'فشل: ' + (e.code || e.message); btn.disabled = false; }
+}
+
+async function disableAudience() {
+  if (!confirm('إيقاف الحماية؟ كل المحتوى هيرجع يظهر حسب الصفحة فقط.')) return;
+  try {
+    await setDoc(doc(db, 'settings', 'libraryAudience'), { enforced: false, updatedAt: Date.now() }, { merge: true });
+    audienceEnforced = false; startListeners(); mountAudiencePanel();
+  } catch (e) { alert('تعذّر الإيقاف: ' + e.message); }
+}
