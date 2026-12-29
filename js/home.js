@@ -392,6 +392,13 @@ onAuthStateChanged(auth, async user => {
     console.log('✅ Showing links for STUDENT (default)');
   }
 
+  // أقسام ممنوعة على الحساب (من صفحة الطالبة): نخفي الروابط
+  if (role === 'student' || role === 'mateen') {
+    const _hid = Array.isArray(userData.hiddenSections) ? userData.hiddenSections : [];
+    if (_hid.includes('library')) hide('linkLibrary');
+    if (_hid.includes('news')) hide('linkNews');
+  }
+
   // ── أيقونة الProfile وFileي الشخصي — بنات متين only ──────
   const profileLink   = document.getElementById('profileLink');
   const navProfileBtn = document.getElementById('navProfileBtn');
