@@ -6,6 +6,7 @@ import { getAuth, onAuthStateChanged }
 import { getFirestore, collection, getDocs, doc, getDoc, updateDoc, writeBatch }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
+import { logAdmin } from "./admin-log.js";
 import { LEVELS, levelName, recLevel, studentLevel, levelOptionsHTML, forgetStudentLevel } from "./student-level.js";
 
 const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
@@ -70,6 +71,7 @@ async function applyRange() {
     await b.commit();
   }
   records = {}; if (open) await loadRecords(open);
+  await logAdmin(db, auth, 'records-level-range', { level: rg.lv, from: rg.from, to: rg.to, kinds: rg.kinds, onlyLegacy: rg.onlyLegacy, count: hits.length, students: list.length });
   alert(`تم تعيين ${levelName(rg.lv)} لـ ${hits.length} سجل ✅`); render();
 }
 
@@ -115,6 +117,7 @@ function render() {
     const sid = card.dataset.sid;
     card.querySelector('.curLv').onchange = async e => {
       await updateDoc(doc(db, 'students', sid), { currentLevel: Number(e.target.value) });
+      await logAdmin(db, auth, 'student-current-level', { student: sid, level: Number(e.target.value) });
       const s = students.find(x => x.id === sid); s.currentLevel = Number(e.target.value); forgetStudentLevel(sid); render();
     };
     card.querySelector('.openRec').onclick = async () => { open = open === sid ? null : sid; if (open) await loadRecords(sid); render(); };
@@ -153,6 +156,7 @@ async function moveLegacy(sid, kind) {
     legacy.slice(i, i + 400).forEach(r => b.update(doc(db, 'students', sid, kind, r.id), { level: lv }));
     await b.commit();
   }
+  await logAdmin(db, auth, 'records-move-legacy', { student: sid, kind, level: lv, count: legacy.length });
   legacy.forEach(r => r.level = lv); render();
 }
 async function bulkSetCurrent() {
@@ -164,5 +168,6 @@ async function bulkSetCurrent() {
     list.slice(i, i + 400).forEach(s => b.update(doc(db, 'students', s.id), { currentLevel: lv }));
     await b.commit();
   }
+  await logAdmin(db, auth, 'students-current-level', { level: lv, count: list.length });
   list.forEach(s => { s.currentLevel = lv; forgetStudentLevel(s.id); }); render();
 }

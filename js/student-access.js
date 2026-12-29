@@ -5,6 +5,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, getDoc, getDocs, updateDoc, collection, query, where } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
 import { LEVELS, studentLevel, forgetStudentLevel } from "./student-level.js";
+import { logAdmin } from "./admin-log.js";
 
 const SECTIONS = [
   ['materials', 'المواد العلمية'], ['library', 'المكتبة (كلها)'], ['libCourses', 'الدورات المتنوعة'],
@@ -69,6 +70,10 @@ function render(sid, stu, uid, u) {
           hiddenSections: [...document.querySelectorAll('.axSec:checked')].map(x => x.value)
         });
       }
+      await logAdmin(db, auth, 'student-access', {
+        student: sid, name: stu.name || '', level: Number(document.getElementById('axLevel').value),
+        role: u ? document.getElementById('axRole').value : null,
+        hidden: u ? [...document.querySelectorAll('.axSec:checked')].map(x => x.value) : null });
       msg.textContent = 'تم الحفظ ✅';
     } catch (e) { console.error(e); msg.textContent = 'فشل: ' + (e.code || e.message); }
   };

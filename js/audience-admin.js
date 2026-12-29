@@ -3,6 +3,7 @@ import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebase
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { getFirestore, collection, getDocs, doc, getDoc, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
+import { logAdmin } from "./admin-log.js";
 
 const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app), db = getFirestore(app);
@@ -59,11 +60,12 @@ async function enable() {
     await commitAll(todoA);
     await setDoc(doc(db, 'settings', 'audienceContent'), { enforced: true, updatedAt: Date.now() }, { merge: true });
     enforced = true;
+    await logAdmin(db, auth, 'audience-content-on', { materials: todoM.length, items: todoI.length, assignments: todoA.length });
     render(`تم ✅ جُهّز: ${todoM.length} مادة، ${todoI.length} عنصر مكتبة، ${todoA.length} واجب`);
   } catch (e) { console.error(e); msg.textContent = 'فشل: ' + (e.code || e.message); btn.disabled = false; }
 }
 async function disable() {
   if (!confirm('إيقاف الحماية؟')) return;
-  try { await setDoc(doc(db, 'settings', 'audienceContent'), { enforced: false, updatedAt: Date.now() }, { merge: true }); enforced = false; render('اتوقفت'); }
+  try { await setDoc(doc(db, 'settings', 'audienceContent'), { enforced: false, updatedAt: Date.now() }, { merge: true }); enforced = false; await logAdmin(db, auth, 'audience-content-off', {}); render('اتوقفت'); }
   catch (e) { document.getElementById('msg').textContent = 'فشل: ' + (e.code || e.message); }
 }

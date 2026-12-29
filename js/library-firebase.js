@@ -7,6 +7,7 @@ import { getFirestore, collection, onSnapshot, addDoc, updateDoc,
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
 import { getAudienceCtx, audConstraint } from "./audience.js";
+import { logAdmin } from "./admin-log.js";
 import { renderAssignmentsSection } from "./assignments-ui.js";
 import { deleteAssignmentsForMaterial } from "./assignments.js";
 import { uploadToCloudinary } from "./cloud-upload.js";
@@ -455,6 +456,7 @@ window.setGroupAudience = async (groupId, kind, value) => {
       mats.slice(i, i + 400).forEach(m => b.update(doc(db, 'libraryMaterials', m.id), { audience: value }));
       await b.commit();
     }
+    await logAdmin(db, auth, 'group-audience', { kind, group: groupId, audience: value, materials: mats.length });
     notifyAdded('تم تغيير الجمهور');
   } catch (e) { alert('تعذّر تغيير الجمهور: ' + e.message); }
 };
@@ -769,6 +771,7 @@ async function enableAudience() {
     // 3) تفعيل
     await setDoc(doc(db, 'settings', 'libraryAudience'), { enforced: true, updatedAt: Date.now() }, { merge: true });
     audienceEnforced = true; msg.textContent = `تم ✅ (جُهّز ${todoM.length} محتوى)`;
+    await logAdmin(db, auth, 'audience-library-on', { materials: todoM.length });
     startListeners(); mountAudiencePanel();
   } catch (e) { console.error(e); msg.textContent = 'فشل: ' + (e.code || e.message); btn.disabled = false; }
 }
@@ -778,5 +781,6 @@ async function disableAudience() {
   try {
     await setDoc(doc(db, 'settings', 'libraryAudience'), { enforced: false, updatedAt: Date.now() }, { merge: true });
     audienceEnforced = false; startListeners(); mountAudiencePanel();
+    await logAdmin(db, auth, 'audience-library-off', {});
   } catch (e) { alert('تعذّر الإيقاف: ' + e.message); }
 }

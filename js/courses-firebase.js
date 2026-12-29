@@ -178,6 +178,7 @@ function renderLevelBar() {
     <a href="schedules-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🗓️ جداول الإتاحة</a>
     <a href="student-levels.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🎓 مستوى الطالبة وسجلاتها</a>
     <a href="audience-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🔒 حماية الجمهور</a>
+    <a href="admin-hub.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">🧰 مركز الإدارة</a>
     <a href="levels-admin.html" style="padding:9px 14px;border-radius:12px;border:1.5px solid var(--gold-dark,#b8860b);color:var(--gold-dark,#b8860b);font-size:12px;text-decoration:none">👥 صلاحيات المستويات للطالبات</a>` : '');
 }
 
