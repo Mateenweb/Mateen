@@ -8,14 +8,10 @@
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getFirestore, doc, getDoc, getDocs, deleteDoc, collection, query, where }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
-import { getFunctions, httpsCallable }
-  from "https://www.gstatic.com/firebasejs/12.13.0/firebase-functions.js";
 import { FIREBASE_CONFIG } from "./config.js";
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const db   = getFirestore(app);
-const fns  = getFunctions(app);
-const deleteAuthUserFn = httpsCallable(fns, "deleteAuthUser");
 
 // مسح subcollection كاملة
 async function deleteSubcollection(parentRef, subcollName) {
@@ -56,12 +52,7 @@ export async function fullDeleteUser(uid) {
     }));
   } catch(e) { errors.push('conversations: ' + e.message); }
 
-  // 4. Delete الحساب من Firebase Authentication (يحرر الإيميل لإعادة الاستخدام)
-  //    لازم يتم عن طريق Cloud Function Because الـ client SDK مينفعش
-  //    يDelete Auth account لمستخدمة تانية غير اللي مسجلة دخولها حالياً.
-  try {
-    await deleteAuthUserFn({ uid });
-  } catch(e) { errors.push('auth: ' + e.message); }
+  // 4. حساب Authentication بيتمسح تلقائيًا من Cloud Function (deleteUserFromAuth) لما مستند users/{uid} يتمسح — يحرر الإيميل لإعادة الاستخدام.
 
   if (errors.length) console.warn('fullDeleteUser partial errors:', errors);
 }
