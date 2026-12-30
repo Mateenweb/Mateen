@@ -433,6 +433,14 @@
         <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px;">ملاحظة</label>
         <textarea id="editLibNotes" rows="2" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;resize:vertical;"></textarea>
       </div>
+      <div>
+        <label style="font-size:13px;color:var(--text-dark);display:block;margin-bottom:6px;">الجمهور</label>
+        <select id="editLibAudience" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;box-sizing:border-box;">
+          <option value="all">للكل</option>
+          <option value="friends">أصدقاء متين فقط</option>
+          <option value="girls">بنات متين فقط</option>
+        </select>
+      </div>
       <div id="editLibErr" style="display:none;color:#c0392b;font-size:13px;"></div>
       <button id="editLibSubmit" onclick="submitEditLib()"
         style="padding:11px;background:var(--green-dark);color:white;border:none;border-radius:8px;font-family:inherit;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">

@@ -68,7 +68,7 @@ function _navIsLoggedIn() {
 // Auto-run if nav-placeholder exists and renderNav isn't called manually
 async function _addAdminBtn() {
   const page = location.pathname.split('/').pop() || 'home.html';
-  if (page !== 'home.html' && page !== '') return;
+  const onHome = (page === 'home.html' || page === '');
   try {
     const keys = Object.keys(localStorage).filter(k => k.startsWith('firebase:authUser:'));
     if (!keys.length) return;
@@ -83,11 +83,20 @@ async function _addAdminBtn() {
     if (!snap.exists() || snap.data().role !== 'admin') return;
     const navBtns = document.querySelector('.nav-btns');
     if (!navBtns) return;
-    const btn = document.createElement('a');
-    btn.href = 'admin.html';
-    btn.className = 'btn-admin';
-    btn.innerHTML = '<i class="ti ti-dashboard"></i> لوحة الإدارة';
-    navBtns.prepend(btn);
+    if (document.getElementById('navHubBtn')) return;
+    const hub = document.createElement('a');
+    hub.id = 'navHubBtn';
+    hub.href = 'admin-hub.html';
+    hub.className = 'btn-outline';
+    hub.innerHTML = '<i class="ti ti-tools"></i> مركز الإدارة';
+    navBtns.prepend(hub);
+    if (onHome) {
+      const btn = document.createElement('a');
+      btn.href = 'admin.html';
+      btn.className = 'btn-admin';
+      btn.innerHTML = '<i class="ti ti-dashboard"></i> لوحة الإدارة';
+      navBtns.prepend(btn);
+    }
   } catch(e) {}
 }
 

@@ -664,6 +664,7 @@ window.openEditLib = async (id, section) => {
   document.getElementById('editLibType').value  = item.type  || 'أخرى';
   document.getElementById('editLibUrl').value   = item.url   || '';
   document.getElementById('editLibNotes').value = item.notes || '';
+  const _ea = document.getElementById('editLibAudience'); if (_ea) _ea.value = item.audience || 'all';
   document.getElementById('editLibErr').style.display = 'none';
 
   // إعادة الفورم لوضع "رابط" الافتراضي (اللينك الحالي بيتعرض جاهز للتعديل)
@@ -687,6 +688,7 @@ window.submitEditLib = async () => {
   const url   = isUpload ? (_editLibUploadedUrl || document.getElementById('editLibUrl').value.trim())
                           : document.getElementById('editLibUrl').value.trim();
   const notes = document.getElementById('editLibNotes').value.trim();
+  const audience = document.getElementById('editLibAudience')?.value || 'all';
   const err   = document.getElementById('editLibErr');
   const btn   = document.getElementById('editLibSubmit');
 
@@ -696,7 +698,8 @@ window.submitEditLib = async () => {
 
   try {
     const colName = (editCache.section === 'mateen-lib' || GROUP_CONFIG[editCache.section]) ? 'libraryMaterials' : 'libraryItems';
-    await updateDoc(doc(db, colName, id), { title, type, url, notes });
+    await updateDoc(doc(db, colName, id), { title, type, url, notes, audience });
+    try { await logAdmin(db, auth, 'library-item-audience', { id, collection: colName, audience }); } catch (e) {}
     document.getElementById('editLibModal').style.display = 'none';
   } catch(e) {
     err.style.display = 'block'; err.textContent = 'خطأ: ' + e.message;
