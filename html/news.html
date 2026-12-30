@@ -248,6 +248,7 @@ import { getFirestore, collection, query, orderBy, onSnapshot, deleteDoc, doc, g
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { FIREBASE_CONFIG } from "../js/config.js";
+import { newsQuery, sortNewsDocs, roleKeysOf } from "../js/news-audience.js";
 
 const app  = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const db   = getFirestore(app);
@@ -276,12 +277,11 @@ onSnapshot(query(collection(db,'events'), orderBy('order','asc')), snap => {
 // ── تحميل الأخبار (public للجميع، members للمسجلات، وفلترة حسب الدور المستهدف لو محدد) ──────────
 let _currentUserRoleForNews = '';
 function loadNews(showAll) {
-  const q = query(collection(db, 'news'), orderBy('createdAt', 'desc'));
-  onSnapshot(q, snap => {
+  newsQuery(db, !showAll).then(q => onSnapshot(q, snap => {
     document.getElementById('newsLoading').classList.add('hidden');
     const list = document.getElementById('newsList');
 
-    const visibleDocs = snap.docs.filter(d => {
+    const visibleDocs = sortNewsDocs(snap).filter(d => {
       const data = d.data();
       const v = data.visibility;
       if (v === 'public') return true;       // للجميع دائماً
@@ -325,7 +325,7 @@ function loadNews(showAll) {
       document.getElementById('newsEmpty').classList.remove('hidden');
       list.innerHTML = '';
     }
-  });
+  }));
 }
 
 // ── Auth ───────────────────────────────────────────────────────
@@ -408,7 +408,7 @@ window.submitEditNews = async () => {
 
   const { updateDoc, serverTimestamp: st2 } = await import("https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js");
   await updateDoc(doc(db, 'news', _editingId), {
-    title, body, tag, pinned, visibility, targetRoles,
+    title, body, tag, pinned, visibility, targetRoles, roleKeys: roleKeysOf(targetRoles),
     updatedAt: st2()
   });
 
@@ -435,13 +435,13 @@ window.submitNews = async () => {
 
   if (editId) {
     // تعديل خبر موجود
-    await updateDoc(doc(db, 'news', editId), { title, body, tag, pinned, visibility, targetRoles });
+    await updateDoc(doc(db, 'news', editId), { title, body, tag, pinned, visibility, targetRoles, roleKeys: roleKeysOf(targetRoles), roleKeys: roleKeysOf(targetRoles) });
     delete submitBtn.dataset.editId;
     submitBtn.textContent = '📤 نشر الخبر';
   } else {
     // إضافة خبر جديد
     await addDoc(collection(db, 'news'), {
-      title, body, tag, pinned, visibility, targetRoles,
+      title, body, tag, pinned, visibility, targetRoles, roleKeys: roleKeysOf(targetRoles),
       createdAt: serverTimestamp()
     });
   }

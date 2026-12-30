@@ -4,6 +4,7 @@ const BASE = window.location.hostname.includes('github.io') ? '/Mateen' : '';
 // ═══════════════════════════════════════════════════════
 //  notifications.js — Notificationات فورية بـ Firestore onSnapshot
 // ═══════════════════════════════════════════════════════
+import { newsQuery } from "./news-audience.js";
 import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getFirestore, collection, collectionGroup, query, where, orderBy,
@@ -250,8 +251,8 @@ function startListening(userId) {
 
   let newsFirstLoad = true;
 
-  newsUnsub = onSnapshot(
-    query(collection(db, 'news'), orderBy('createdAt', 'desc')),
+  newsQuery(db, false).then(nq => { newsUnsub = onSnapshot(
+    nq,
     snap => {
       if (newsFirstLoad) { newsFirstLoad = false; return; }
 
@@ -274,7 +275,7 @@ function startListening(userId) {
         }
       });
     }
-  );
+  ); });
 }
 
 // ── Enable تلقائي عند Ifجين ───────────────────────────────────────────────

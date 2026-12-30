@@ -1,4 +1,5 @@
 
+import { roleKeysOf } from "./news-audience.js";
 import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut }
@@ -1795,10 +1796,10 @@ window.submitAdminNews = async () => {
     : [];
   if (!title) { showToast('أدخلي عنوان الخبر','err'); return; }
   if (_editingNewsId) {
-    await updateDoc(doc(db,'news',_editingNewsId), {title,body,tag,visibility,pinned,targetRoles});
+    await updateDoc(doc(db,'news',_editingNewsId), {title,body,tag,visibility,pinned,targetRoles,roleKeys:roleKeysOf(targetRoles)});
     showToast('✅ تم تحديث الخبر');
   } else {
-    await addDoc(collection(db,'news'), {title,body,tag,visibility,pinned,targetRoles, createdAt: serverTimestamp()});
+    await addDoc(collection(db,'news'), {title,body,tag,visibility,pinned,targetRoles,roleKeys:roleKeysOf(targetRoles), createdAt: serverTimestamp()});
     showToast('✅ تم نشر الخبر');
   }
   document.getElementById('adminNewsModal').classList.remove('show');

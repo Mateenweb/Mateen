@@ -15,6 +15,7 @@ import { getFirestore, doc, getDoc, getDocs, addDoc, setDoc,
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./config.js";
 import { effectiveRole, mountTestModeSwitcher } from "./test-mode.js";
+import { newsQuery, sortNewsDocs } from "./news-audience.js";
 import { applyCustomTheme } from "./custom-theme.js";
 
 // بعض الأجهزة (iPhone Safari، وبعض متصفحات التطبيقات WebView) مفيهاش Notification API خالص،
@@ -46,11 +47,11 @@ onSnapshot(query(collection(db, 'events'), orderBy('order')), snap => {
 });
 
 // ── آخر الإعلانات العامة (تظهر للجميع بدون تسجيل دخول) ──────────────
-onSnapshot(query(collection(db, 'news'), orderBy('createdAt', 'desc'), limit(6)), snap => {
+newsQuery(db, true).then(nq => onSnapshot(nq, snap => {
   const section = document.getElementById('publicNewsSection');
   const list    = document.getElementById('publicNewsList');
   if (!section || !list) return;
-  const publicDocs = snap.docs.filter(d => (d.data().visibility || 'all') !== 'members');
+  const publicDocs = sortNewsDocs(snap).filter(d => (d.data().visibility || 'all') !== 'members').slice(0, 6);
   if (publicDocs.length === 0) { section.style.display = 'none'; return; }
   section.style.display = 'block';
   list.innerHTML = publicDocs.map(d => {
@@ -66,7 +67,7 @@ onSnapshot(query(collection(db, 'news'), orderBy('createdAt', 'desc'), limit(6))
         </div>
       </div>`;
   }).join('');
-});
+}, () => { const s = document.getElementById('publicNewsSection'); if (s) s.style.display = 'none'; }));
 
 /* ═══════════════════════════════════════════════════════════════
    مستمع واحد موحّد لـ onAuthStateChanged

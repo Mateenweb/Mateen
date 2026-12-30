@@ -113,7 +113,7 @@ window.addNews = async () => {
   try {
     // أضيف الخبر في Firestore
     await addDoc(collection(db, 'news'), {
-      title, body, tag, pinned,
+      title, body, tag, pinned, visibility: 'all', targetRoles: [], roleKeys: ['all'],
       createdAt: serverTimestamp(),
     });
 

@@ -4,6 +4,7 @@
  * يعمل على: navMsgBadge, sidebarMsgBadge, navNewsBadge, navNewsBadge2, sidebarNewsBadge
  */
 
+import { newsQuery } from "./news-audience.js";
 import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged }
@@ -66,7 +67,7 @@ onAuthStateChanged(auth, async user => {
     const lastSeen    = parseInt(localStorage.getItem(lastSeenKey) || '0');
 
     const newsSnap = await getDocs(
-      query(collection(db, 'news'), orderBy('createdAt', 'desc'))
+      await newsQuery(db, false)
     );
     let count = 0;
     newsSnap.forEach(d => {
