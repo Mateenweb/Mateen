@@ -1,10 +1,10 @@
 {
-  "id": "/Mateen/",
+  "id": "../",
   "name": "برنامج متين العلمي",
   "short_name": "متين",
   "description": "منصة تعليمية إسلامية أصيلة من القرآن والسنة",
-  "start_url": "/Mateen/html/home.html",
-  "scope": "/Mateen/",
+  "start_url": "html/home.html",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#f7efe3",
@@ -13,10 +13,10 @@
   "dir": "rtl",
   "categories": ["education"],
   "icons": [
-    { "src": "/Mateen/logo.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/Mateen/logo.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "/Mateen/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/Mateen/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "logo.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "logo.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "prefer_related_applications": false
 }

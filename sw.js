@@ -1,17 +1,19 @@
 // ── Mateen PWA Service Worker ──────────────────────────────────
-const CACHE_NAME = 'mateen-v2'; // ⬆️ رفع رقم النسخة يجبر تحديث الكاش القديم
+// المسار الأساسي بيتحدد من نطاق التسجيل: '/' على mateen.academy و'/Mateen/' على GitHub Pages
+const BASE = new URL(self.registration.scope).pathname;
+const CACHE_NAME = 'mateen-v3'; // ⬆️ رفع رقم النسخة يجبر تحديث الكاش القديم
 const ASSETS = [
-  '/Mateen/html/home.html',
-  '/Mateen/html/login.html',
-  '/Mateen/css/home.css',
-  '/Mateen/js/home.js',
-  '/Mateen/logo.png',
-  '/Mateen/manifest.json',
+  BASE + 'html/home.html',
+  BASE + 'html/login.html',
+  BASE + 'css/home.css',
+  BASE + 'js/home.js',
+  BASE + 'logo.png',
+  BASE + 'manifest.json',
 ];
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(cache => Promise.all(ASSETS.map(a => cache.add(a).catch(() => null)))).then(() => self.skipWaiting())
   );
 });
 
@@ -71,8 +73,8 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage(payload => {
   self.registration.showNotification(payload.notification?.title || 'متين', {
     body: payload.notification?.body || '',
-    icon: '/Mateen/logo.png',
-    badge: '/Mateen/favicon.ico',
+    icon: BASE + 'logo.png',
+    badge: BASE + 'favicon.ico',
     dir: 'rtl',
     lang: 'ar',
     data: payload.data

@@ -204,7 +204,7 @@ async function runSiteTest() {
   btn.innerHTML = '<i class="ti ti-loader ti-spin"></i> جارٍ الفحص...';
 
   const advanced = document.getElementById('advancedVisualCheck').checked;
-  const base = window.location.origin + '/Mateen/html/';
+  const base = new URL('./', window.location.href).href;
   let rows = '';
   let summary = { ok:0, slow:0, err:0 };
 

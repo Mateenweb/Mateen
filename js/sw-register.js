@@ -1,9 +1,11 @@
 ﻿// ── تسجيل Service Worker ──────────────────────────────────────────────────
 let deferredInstallPrompt = null;
+// '/' على mateen.academy و'/Mateen/' على GitHub Pages
+const SW_BASE = location.pathname.startsWith('/Mateen/') ? '/Mateen/' : '/';
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/Mateen/sw.js', {
-    scope: '/Mateen/'
+  navigator.serviceWorker.register(SW_BASE + 'sw.js', {
+    scope: SW_BASE
   }).then(reg => {
     console.log('[SW] registered:', reg.scope);
   }).catch(err => {
@@ -49,7 +51,7 @@ function showInstallBanner() {
       font-family:'Noto Naskh Arabic',serif; font-size:14px;
       max-width:90vw; direction:rtl;
     ">
-      <img src="/Mateen/logo.png" style="width:36px;height:36px;border-radius:50%;border:1px solid #c9a227;">
+      <img src="${SW_BASE}logo.png" style="width:36px;height:36px;border-radius:50%;border:1px solid #c9a227;">
       <span>أضيفي متين لشاشتك الرئيسية</span>
       <button onclick="installApp()" style="
         background:#c9a227; color:#2c1a0e; border:none; border-radius:10px;
@@ -174,7 +176,7 @@ function showIOSBanner() {
       ">✕</button>
 
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-        <img src="/Mateen/logo.png" style="width:40px;height:40px;border-radius:50%;border:1.5px solid #c9a227;">
+        <img src="${SW_BASE}logo.png" style="width:40px;height:40px;border-radius:50%;border:1.5px solid #c9a227;">
         <div>
           <div style="font-weight:700;font-size:15px;">أضيفي متين لشاشتك الرئيسية</div>
           <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:2px;">للوصول السريع في أي وقت</div>
@@ -280,7 +282,7 @@ function showManualInstallSteps(type) {
       z-index:9999;font-family:'Noto Naskh Arabic',serif;direction:rtl;">
       <button onclick="document.getElementById('manualInstallBanner').remove()" style="position:absolute;top:10px;left:14px;background:none;border:none;color:rgba(255,255,255,0.5);cursor:pointer;font-size:20px;line-height:1;">✕</button>
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
-        <img src="/Mateen/logo.png" style="width:40px;height:40px;border-radius:50%;border:1.5px solid #c9a227;">
+        <img src="${SW_BASE}logo.png" style="width:40px;height:40px;border-radius:50%;border:1.5px solid #c9a227;">
         <div style="font-weight:700;font-size:15px;">أضيفي متين لشاشتك الرئيسية</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">

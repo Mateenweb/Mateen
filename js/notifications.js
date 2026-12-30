@@ -264,12 +264,12 @@ function startListening(userId) {
         // Notification for the  SW للMobile
         pushToSW(userId, '📢 ' + (n.title || 'خبر جديد'),
           n.body?.slice(0, 80) || '',
-          'https://mateenweb.github.io/Mateen/html/news.html');
+          location.origin + BASE + '/html/news.html');
         if (!onNewsPage) {
           showNotifToast(
             '📢 ' + (n.title || 'خبر جديد'),
             n.body ? n.body.slice(0, 80) : '',
-            '/Mateen/html/news.html'
+            BASE + '/html/news.html'
           );
           showBrowserNotif('📢 ' + (n.title || 'خبر جديد — متين'), n.body?.slice(0, 80) || '');
         }

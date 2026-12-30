@@ -16,7 +16,7 @@
 <link href="../css/responsive-fix.css" rel="stylesheet"/>
 <link href="../css/modals.css" rel="stylesheet"/>
 <link href="../css/notifications.css" rel="stylesheet"/>
-<link rel="manifest" href="/Mateen/manifest.json">
+<link rel="manifest" href="../manifest.json">
 <meta name="theme-color" content="#1a4a2e">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1319,7 +1319,7 @@ async function runSiteTest() {
   btn.disabled = true;
   btn.innerHTML = '<i class="ti ti-loader ti-spin"></i> جارٍ الفحص...';
 
-  const base = window.location.origin + '/Mateen/html/';
+  const base = new URL('./', window.location.href).href;
   let rows = '';
   let summary = { ok:0, slow:0, err:0 };
 
