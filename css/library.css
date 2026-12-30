@@ -1,3 +1,4 @@
+﻿@charset "UTF-8";
 .lib-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px;}
 .lib-btn{background:var(--white);border:1px solid var(--border);color:var(--text-mid);padding:7px 18px;border-radius:20px;font-family:inherit;font-size:13px;cursor:pointer;transition:all .2s;}
 .lib-btn:hover,.lib-btn.active{background:var(--green-dark);color:white;border-color:var(--green-dark);}

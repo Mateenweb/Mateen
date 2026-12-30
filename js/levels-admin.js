@@ -1,4 +1,4 @@
-// levels-admin.js — الإدارة تتحكم في كل حساب:
+﻿// levels-admin.js — الإدارة تتحكم في كل حساب:
 //   لكل مستوى: مخفي / كامل / مجدول  +  جدول إتاحة معيّن  +  المواد المسموحة  +  فتح محاضرات يدوياً
 import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";

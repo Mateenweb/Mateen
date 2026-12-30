@@ -1,4 +1,4 @@
-/**
+﻿/**
  * delete-account.js
  * Delete حساب كامل من Firestore + Firebase Authentication
  * يشمل: users doc, students doc + subcollections, conversations,

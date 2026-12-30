@@ -1,4 +1,4 @@
-// student-levels.js — إدارة: مستوى كل طالبة الحالي + مستوى كل سجل + نقل السجلات القديمة (بدون level).
+﻿// student-levels.js — إدارة: مستوى كل طالبة الحالي + مستوى كل سجل + نقل السجلات القديمة (بدون level).
 import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged }

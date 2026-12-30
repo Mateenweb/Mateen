@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  Hijri <-> Gregorian helpers (Umm al-Qura via Intl)
 //  Pure functions, no DOM and no Firebase.
 // ===========================

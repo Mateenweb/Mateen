@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  Attendance schedule (which subjects belong to which weekday) + session saving
 //  Stored in Firestore: attendanceConfig/weekly = { days: { 'الأحد': ['الفقه', ...] }, updatedAt, updatedBy }
 //  Read: any active account. Write: admin only (see firestore.rules).

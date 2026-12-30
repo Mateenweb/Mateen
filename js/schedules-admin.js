@@ -1,4 +1,4 @@
-// schedules-admin.js — جداول الإتاحة: كل جدول = مواعيد فتح المحاضرات لمستوى معيّن + خيار "بالترتيب"
+﻿// schedules-admin.js — جداول الإتاحة: كل جدول = مواعيد فتح المحاضرات لمستوى معيّن + خيار "بالترتيب"
 import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged }

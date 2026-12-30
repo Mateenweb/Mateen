@@ -1,3 +1,4 @@
+﻿@charset "UTF-8";
 
 body { background:var(--beige); min-height:100vh; display:flex; flex-direction:column; }
 .hero { background:linear-gradient(135deg, #2c1a0e 0%, #5c3d2e 100%); padding:32px; text-align:center; }

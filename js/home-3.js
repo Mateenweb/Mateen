@@ -1,4 +1,4 @@
-
+﻿
 function submitContact(btn) {
   const inputs = btn.closest('.contact-form').querySelectorAll('input, select, textarea');
   let valid = true;

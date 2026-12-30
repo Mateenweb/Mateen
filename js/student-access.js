@@ -1,4 +1,4 @@
-// student-access.js — للإدارة فقط، داخل صفحة كل طالبة:
+﻿// student-access.js — للإدارة فقط، داخل صفحة كل طالبة:
 //   نوع الحساب (أصدقاء/بنات متين) + المستوى الحالي + الأقسام الممنوعة على حسابها.
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * home-msg.js — عدادات الرسائل والأخبار الجديدة
  * يُحمَّل في home.html بعد home.js
  * يعمل على: navMsgBadge, sidebarMsgBadge, navNewsBadge, navNewsBadge2, sidebarNewsBadge

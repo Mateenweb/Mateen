@@ -1,4 +1,4 @@
-// news-audience.js — حماية الأخبار بالقواعد (visibility + targetRoles). مقفولة افتراضيًا (settings/audienceNews).
+﻿// news-audience.js — حماية الأخبار بالقواعد (visibility + targetRoles). مقفولة افتراضيًا (settings/audienceNews).
 // roleKeys: نسخة من targetRoles للاستعلام؛ فاضي = ['all'].
 import { getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";

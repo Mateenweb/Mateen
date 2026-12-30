@@ -1,4 +1,4 @@
-renderNav('news.html')
+﻿renderNav('news.html')
 
 // ── Update "آخر not/don'tاهدة" عند فتح Page الNews ────────────────
 import { getAuth, onAuthStateChanged as _onAuth }

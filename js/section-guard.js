@@ -1,4 +1,4 @@
-// section-guard.js — لو الإدارة منعت قسم عن حساب (users.hiddenSections) يظهر "غير متاح لحسابك".
+﻿// section-guard.js — لو الإدارة منعت قسم عن حساب (users.hiddenSections) يظهر "غير متاح لحسابك".
 // الحماية الحقيقية في قواعد Firestore؛ ده بس عشان الصفحة ما تظهرش فاضية/بأخطاء.
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";

@@ -1,4 +1,4 @@
-// ══ تبthisل الأقسام ══
+﻿// ══ تبthisل الأقسام ══
 function showSection(id, btn) {
   document.querySelectorAll('.lib-section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.lib-tab').forEach(b => b.classList.remove('active'));

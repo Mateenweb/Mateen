@@ -1,4 +1,4 @@
-// admin-hub.js — مركز الإدارة: روابط الأدوات + فحص حالة النظام + نسخة احتياطية + سجل التغييرات (أدمن فقط).
+﻿// admin-hub.js — مركز الإدارة: روابط الأدوات + فحص حالة النظام + نسخة احتياطية + سجل التغييرات (أدمن فقط).
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { getFirestore, collection, getDocs, doc, getDoc, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";

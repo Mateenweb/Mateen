@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  Late / absence deduction rules — pure calculation (no DOM, no Firebase)
 //
 //  A rule = { id, from:'YYYY-MM-DD', to:'YYYY-MM-DD', latePerHour:number, absencePer:number,

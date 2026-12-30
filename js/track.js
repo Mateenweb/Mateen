@@ -1,4 +1,4 @@
-// track.js — المسار المسجّل: جدول إتاحة + فتح بالترتيب + تتبّع إنجاز
+﻿// track.js — المسار المسجّل: جدول إتاحة + فتح بالترتيب + تتبّع إنجاز
 import { initializeApp, getApps, getApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged }

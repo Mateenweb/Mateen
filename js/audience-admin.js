@@ -1,4 +1,4 @@
-// audience-admin.js — للأدمن: تجهيز محتوى (المواد العلمية / المكتبة المسطّحة / الواجبات) بحقل audience ثم تفعيل الحماية.
+﻿// audience-admin.js — للأدمن: تجهيز محتوى (المواد العلمية / المكتبة المسطّحة / الواجبات) بحقل audience ثم تفعيل الحماية.
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { getFirestore, collection, getDocs, doc, getDoc, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";

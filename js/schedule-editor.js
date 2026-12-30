@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  Weekly schedule editor modal (DOM only). Used by the admin.
 //  openScheduleEditor({ subjects, days, onSave })
 //    subjects: all subject names;  days: { day: [subjects] };  onSave(days) -> Promise

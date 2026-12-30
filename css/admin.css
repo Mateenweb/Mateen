@@ -1,3 +1,4 @@
+﻿@charset "UTF-8";
 
 /* ─── PAGE LAYOUT ─── */
 body { background: var(--beige); min-height: 100vh; display: flex; flex-direction: column; }

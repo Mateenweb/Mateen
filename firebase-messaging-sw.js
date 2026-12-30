@@ -1,4 +1,4 @@
-// ── كشف البيئة ──
+﻿// ── كشف البيئة ──
 const BASE = self.registration.scope.includes('github.io') ? '/Mateen' : '';
 
 // ═══════════════════════════════════════════════════════

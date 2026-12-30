@@ -1,4 +1,4 @@
-// ── تسجيل Service Worker ──────────────────────────────────────────────────
+﻿// ── تسجيل Service Worker ──────────────────────────────────────────────────
 let deferredInstallPrompt = null;
 
 if ('serviceWorker' in navigator) {

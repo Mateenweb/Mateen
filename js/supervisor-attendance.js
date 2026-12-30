@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  Bulk attendance for the supervisor dashboard
 //  Records into students/{id}/sessions — the same data the admin and the student pages use.
 //  Shows ALL attendance subjects (today's scheduled ones first, marked 📅).

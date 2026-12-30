@@ -1,4 +1,4 @@
-// nav.js — loads Navigation bar across all pages
+﻿// nav.js — loads Navigation bar across all pages
 
 function renderNav(activePage) {
   const links = [

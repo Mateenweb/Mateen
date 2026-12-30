@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  إدارة المواد الدراسية — Dynamic Subjects
 // ===========================
 import { getFirestore, collection, getDocs, addDoc, deleteDoc, doc, updateDoc, query, orderBy, serverTimestamp }

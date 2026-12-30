@@ -1,4 +1,4 @@
-// audience.js — سياق "جمهور المحتوى" (أصدقاء متين / بنات متين) للقراءة بالقواعد.
+﻿// audience.js — سياق "جمهور المحتوى" (أصدقاء متين / بنات متين) للقراءة بالقواعد.
 // لما الإدارة تفعّل الحماية (settings/audienceContent.enforced) الطالبة لازم تطلب بس المحتوى المسموح لها
 // (where audience in [...]) وإلا قواعد Firestore ترفض الاستعلام. الطاقم (أدمن/مشرفة/معلمة/دعم) بدون فلتر.
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";

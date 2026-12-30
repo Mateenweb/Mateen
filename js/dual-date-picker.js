@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  Dual date picker: Gregorian <input type="date"> + Hijri selects
 //  enhanceDateInput(input) keeps input.value as Gregorian "YYYY-MM-DD"
 //  (the format every other page expects) and fires a normal 'change' event.

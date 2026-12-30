@@ -1,4 +1,4 @@
-// report.js — تقرير طالبة قابل للطباعة/PDF (حضور + درجات بعد الخصم + شهادات وإجازات) لكل مستوى أو إجمالي.
+﻿// report.js — تقرير طالبة قابل للطباعة/PDF (حضور + درجات بعد الخصم + شهادات وإجازات) لكل مستوى أو إجمالي.
 // الرابط: report.html?id=<معرّف الطالبة>&level=all|1|2|3|4
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";

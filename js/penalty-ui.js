@@ -1,4 +1,4 @@
-// ===========================
+﻿// ===========================
 //  Admin dialog: late / absence deduction rules
 //  - lists the saved rules, lets the admin add / delete one
 //  - "preview" only READS sessions; nothing is written until "save rule"

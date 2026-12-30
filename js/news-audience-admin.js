@@ -1,4 +1,4 @@
-// news-audience-admin.js — للأدمن: تجهيز الأخبار القديمة (visibility) ثم تفعيل حماية "أخبار المسجّلات فقط" من الزوّار.
+﻿// news-audience-admin.js — للأدمن: تجهيز الأخبار القديمة (visibility) ثم تفعيل حماية "أخبار المسجّلات فقط" من الزوّار.
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { getFirestore, collection, getDocs, doc, getDoc, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";

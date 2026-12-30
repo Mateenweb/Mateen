@@ -1,4 +1,4 @@
-import { initializeApp }
+﻿import { initializeApp }
   from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail,
          createUserWithEmailAndPassword, setPersistence, browserLocalPersistence,

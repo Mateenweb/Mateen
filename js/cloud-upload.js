@@ -1,4 +1,4 @@
-// ── رفع ملف/صورة على Cloudinary (بدون توقيع، عن طريق upload_preset عام) ──
+﻿// ── رفع ملف/صورة على Cloudinary (بدون توقيع، عن طريق upload_preset عام) ──
 const CLOUD_NAME    = 'dqqtznoqt';
 const UPLOAD_PRESET = 'mateen_uploads';
 
