@@ -97,4 +97,62 @@ exports.sendMessageNotification = onDocumentCreated(
     }
   }
 );
+// =========================================================
+//  3. sendNewsNotification
+//  لما خبر جديد يتضاف في news/{id}: بيبعت إشعار FCM للحسابات المناسبة فقط
+//  - الحساب لازم يكون مفعّل (status active) وعنده توكن إشعارات
+//  - لو الخبر محدد لأدوار (targetRoles) بيوصل للأدوار دي بس (أصدقاء متين = student، بنات متين = mateen)
+//  - الحساب اللي الإدارة مانعة عنه قسم الأخبار (hiddenSections) مش بيوصله
+// =========================================================
+exports.sendNewsNotification = onDocumentCreated("news/{newsId}", async (event) => {
+  const n = event.data && event.data.data();
+  if (!n) return;
+
+  const roles = Array.isArray(n.targetRoles) ? n.targetRoles : [];
+  const STAFF = ["admin", "supervisor", "support", "teacher"];
+  const title = `📢 ${n.title || "خبر جديد"}`;
+  const bodyText = (n.body || "").toString();
+  const body = bodyText.length > 100 ? bodyText.slice(0, 100) + "…" : bodyText;
+
+  const usersSnap = await db.collection("users").get();
+  const targets = []; // { uid, token }
+  usersSnap.forEach(doc => {
+    const u = doc.data();
+    if ((u.status || "active") !== "active") return;
+    const role = u.role || "student";
+    if (roles.length && !roles.includes(role)) return;
+    if (!STAFF.includes(role) && Array.isArray(u.hiddenSections) && u.hiddenSections.includes("news")) return;
+    Object.keys(u.fcmTokens || {}).forEach(token => targets.push({ uid: doc.id, token }));
+  });
+  if (!targets.length) { console.log("sendNewsNotification: no recipients"); return; }
+
+  const invalid = {}; // uid -> [tokens]
+  for (let i = 0; i < targets.length; i += 500) {
+    const chunk = targets.slice(i, i + 500);
+    const res = await getMessaging().sendEach(chunk.map(t => ({
+      token: t.token,
+      notification: { title, body },
+      android: { notification: { sound: "default", priority: "high" } },
+      apns:    { payload: { aps: { sound: "default" } } },
+      webpush: { notification: { dir: "rtl", lang: "ar", tag: "mateen-news" } },
+      data: { url: "html/news.html", type: "news" },
+    })));
+    res.responses.forEach((r, k) => {
+      const code = r.error && r.error.code;
+      if (!r.success && (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token")) {
+        (invalid[chunk[k].uid] = invalid[chunk[k].uid] || []).push(chunk[k].token);
+      }
+    });
+  }
+
+  // امسح التوكنات المنتهية
+  const { FieldValue } = require("firebase-admin/firestore");
+  for (const uid of Object.keys(invalid)) {
+    const updates = {};
+    invalid[uid].forEach(tk => { updates[`fcmTokens.${tk}`] = FieldValue.delete(); });
+    await db.doc(`users/${uid}`).update(updates).catch(() => {});
+  }
+  console.log(`sendNewsNotification: sent to ${targets.length} device(s)`);
+});
+
 // trigger deploy Sat Jun 20 11:31:31 UTC 2026

@@ -81,12 +81,14 @@ function setupFirestoreListener() {
 // ── لما المستخدم يضغط الإشعار ────────────────────────────────────────────
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const url = event.notification.data?.url || 'https://mateenweb.github.io/Mateen/html/messages.html';
+  // الرابط نسبي لنطاق الـ Service Worker ('/' على mateen.academy و'/Mateen/' على GitHub Pages)
+  const raw = event.notification.data?.url || 'html/messages.html';
+  const url = /^https?:/.test(raw) ? raw : new URL(raw.replace(/^\//, ''), self.registration.scope).href;
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
       for (const c of list) {
-        if (c.url.includes('mateenweb.github.io') && 'focus' in c) {
+        if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
           c.navigate(url);
           return c.focus();
         }
