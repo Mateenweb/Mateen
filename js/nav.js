@@ -100,7 +100,34 @@ async function _addAdminBtn() {
   } catch(e) {}
 }
 
+// حجب الصفحات حسب خريطة الصلاحيات (settings/accessConfig.blockPages). بيشتغل على اللي سجّل دخول بس،
+// والإدارة وصفحتي home/login ما بيتحجبوش أبدًا. البيانات نفسها محمية بقواعد Firestore.
+async function _enforcePageAccess() {
+  try {
+    const page = (location.pathname.split('/').pop() || 'home.html').replace(/\.html$/, '');
+    if (!page || ['home', 'login', 'index'].includes(page)) return;
+    const keys = Object.keys(localStorage).filter(k => k.startsWith('firebase:authUser:'));
+    if (!keys.length) return;
+    const u = JSON.parse(localStorage.getItem(keys[0]) || 'null');
+    if (!u || !u.uid) return;
+    let c = null;
+    try { c = JSON.parse(sessionStorage.getItem('mateenAccess:' + u.uid) || 'null'); } catch (e) {}
+    if (!c || Date.now() - c.t > 300000) {
+      const { initializeApp, getApps } = await import('https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js');
+      const { getFirestore, doc, getDoc } = await import('https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js');
+      const { FIREBASE_CONFIG } = await import('./config.js');
+      const app = getApps().length ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
+      const db = getFirestore(app);
+      const [me, cfg] = await Promise.all([getDoc(doc(db, 'users', u.uid)), getDoc(doc(db, 'settings', 'accessConfig'))]);
+      c = { t: Date.now(), role: me.exists() ? (me.data().role || 'student') : '', block: cfg.exists() ? (cfg.data().blockPages || {}) : {} };
+      try { sessionStorage.setItem('mateenAccess:' + u.uid, JSON.stringify(c)); } catch (e) {}
+    }
+    if (c.role && c.role !== 'admin' && (c.block[page] || []).indexOf(c.role) !== -1) location.replace('home.html');
+  } catch (e) {}
+}
+
 addEventListener('DOMContentLoaded', function() {
+  _enforcePageAccess();
   if (document.getElementById('nav-placeholder')) {
     const page = location.pathname.split('/').pop() || 'home.html';
     renderNav(page);
