@@ -6,22 +6,28 @@ import { FIREBASE_CONFIG } from "./config.js";
 
 const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app), db = getFirestore(app);
-const $app = document.getElementById('app');
+const $app = document.getElementById('hubApp') || document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const TOOLS = [
-  ['levels-admin.html', '🎚 صلاحيات المستويات', 'لكل حساب: المستويات والمواد وكامل/مجدول'],
-  ['schedules-admin.html', '🗓 جداول الإتاحة', 'مواعيد فتح المحاضرات وربطها بالحسابات'],
-  ['student-levels.html', '🎓 مستوى الطالبة وسجلاتها', 'المستوى الحالي ومستوى كل سجل والتعيين بفترة'],
-  ['audience-admin.html', '🔒 حماية الجمهور (المواد/الواجبات)', 'تجهيز وتفعيل جمهور أصدقاء/بنات متين'],
-  ['permissions-map.html', '🗺️ خريطة الصلاحيات', 'أي صفحة يفتحها كل دور وإيه يقدر يعمله'],
-  ['news-audience-admin.html', '📰 حماية الأخبار', 'منع الزوّار وغير المستهدفين من قراءة الأخبار بالقواعد'],
-  ['news.html', '📢 الأخبار', 'نشر وتعديل الأخبار والفعاليات'],
-  ['courses.html', '🎓 المسارات والمواد', 'إضافة المواد العلمية والمحاضرات'],
-  ['library.html', '📚 المكتبة (حماية رياض/الدورات)', 'زرار حماية الجمهور أعلى الصفحة'],
-  ['stats.html', '📊 الإحصائيات', 'لكل مستوى + إجمالي'],
-  ['admin.html', '🛠 لوحة الأدمن', 'الحسابات والطالبات والإعدادات'],
-  ['track.html', '🧭 المسار المسجّل', 'مواد مرتبة بالتتابع']
+  ['👥 الحسابات والطالبات', [
+    ['admin.html', '🛠 لوحة الأدمن', 'الحسابات والطالبات والإعدادات'],
+    ['levels-admin.html', '🎚 صلاحيات المستويات', 'لكل حساب: المستويات والمواد وكامل/مجدول'],
+    ['student-levels.html', '🎓 مستوى الطالبة وسجلاتها', 'المستوى الحالي ومستوى كل سجل والتعيين بفترة'],
+    ['stats.html', '📊 الإحصائيات', 'لكل مستوى + إجمالي']
+  ]],
+  ['📚 المحتوى', [
+    ['courses.html', '🎓 المسارات والمواد', 'إضافة المواد العلمية والمحاضرات'],
+    ['library.html', '📚 المكتبة', 'زرار حماية الجمهور أعلى الصفحة'],
+    ['track.html', '🧭 المسار المسجّل', 'مواد مرتبة بالتتابع'],
+    ['news.html', '📢 الأخبار', 'نشر وتعديل الأخبار والفعاليات'],
+    ['schedules-admin.html', '🗓 جداول الإتاحة', 'مواعيد فتح المحاضرات وربطها بالحسابات']
+  ]],
+  ['🔒 الحماية والصلاحيات', [
+    ['audience-admin.html', '🔒 حماية المواد/الواجبات', 'تجهيز وتفعيل جمهور أصدقاء/بنات متين'],
+    ['news-audience-admin.html', '📰 حماية الأخبار', 'منع الزوّار وغير المستهدفين من قراءة الأخبار بالقواعد'],
+    ['permissions-map.html', '🗺️ خريطة الصلاحيات', 'أي صفحة يفتحها كل دور (قابلة للتعديل)']
+  ]]
 ];
 
 onAuthStateChanged(auth, async user => {
@@ -35,8 +41,9 @@ onAuthStateChanged(auth, async user => {
 });
 
 function render() {
-  $app.innerHTML = `<div class="lv-card"><div class="lv-name">الأدوات</div>
-      <div class="lv-grid" style="margin-top:10px">${TOOLS.map(([h, t, d]) => `<a href="${h}" class="lv-card" style="flex:1 1 230px;text-decoration:none;color:inherit;margin:0"><div class="lv-name">${t}</div><div class="lv-sub">${d}</div></a>`).join('')}</div></div>
+  const card = ([hr, t, d]) => `<a href="${hr}" class="lv-card" style="flex:1 1 230px;text-decoration:none;color:inherit;margin:0"><div class="lv-name">${t}</div><div class="lv-sub">${d}</div></a>`;
+  $app.innerHTML = TOOLS.map(([g, items]) => `<div class="lv-card"><div class="lv-name">${g}</div>
+      <div class="lv-grid" style="margin-top:10px">${items.map(card).join('')}</div></div>`).join('') + `
     <div class="lv-card"><div class="lv-top"><div class="lv-name">🩺 فحص الحالة</div><button class="lv-btn alt" id="rerun">إعادة الفحص</button></div><div id="health" class="lv-sub" style="margin-top:8px">جارٍ الفحص…</div></div>
     <div class="lv-card"><div class="lv-name">💾 نسخة احتياطية</div>
       <div class="lv-sub" style="margin:6px 0;line-height:1.9">تنزيل ملف JSON فيه الحسابات والطالبات وسجلاتهن والمحتوى والإعدادات (من غير الرسايل والإشعارات).<br>

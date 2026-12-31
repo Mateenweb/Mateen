@@ -31,6 +31,17 @@
   }
 </script>
 <link href="../css/islamic.css" rel="stylesheet"/>
+<style>
+  /* أدوات مركز الإدارة داخل تبويب الأدوات */
+  #hubApp .lv-card{background:#fff;border:1px solid #e6e0d0;border-radius:16px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  #hubApp .lv-top{display:flex;gap:10px;align-items:center;justify-content:space-between}
+  #hubApp .lv-name{font-size:14px;font-weight:700}
+  #hubApp .lv-sub{font-size:12px;color:#6b7280}
+  #hubApp .lv-btn{border:0;border-radius:10px;padding:7px 14px;font-size:13px;cursor:pointer;background:var(--green-dark,#1a4a2e);color:#fff;font-family:inherit}
+  #hubApp .lv-btn.alt{background:#f3efe2;color:var(--green-dark,#1a4a2e)}
+  #hubApp .lv-btn:disabled{opacity:.6;cursor:default}
+  #hubApp .lv-grid{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:6px}
+</style>
 </head>
 <body>
 
@@ -643,8 +654,9 @@
 <div id="admin-tab-tools" class="admin-tab-panel" style="display:none">
 <div class="section">
   <div class="section-head">
-    <div class="section-head-title"><i class="ti ti-settings"></i> أدوات النظام</div>
+    <div class="section-head-title"><i class="ti ti-settings"></i> مركز الإدارة والأدوات</div>
   </div>
+  <div id="hubApp" style="padding:20px 20px 0"><div class="lv-sub" style="text-align:center">جارٍ التحميل…</div></div>
   <div style="padding:20px;display:flex;flex-direction:column;gap:12px">
     <div style="border-top:1px solid var(--border);padding-top:12px">
       <div style="font-size:13px;color:var(--text-mid);margin-bottom:10px">🛠️ صيانة لمرة واحدة</div>
@@ -1029,6 +1041,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
 <script src="../js/admin-1.js?v=20261229" type="module"></script>
+<script src="../js/admin-hub.js?v=20261231" type="module"></script>
 <script type="module" src="../js/notifications.js?v=20260723"></script>
 <script src="../js/sw-register.js?v=20260723"></script>
 
@@ -1934,7 +1947,8 @@ window.switchAdminTab = function(name) {
 
 // استعادة آخر تاب عند فتح الصفحة
 document.addEventListener('DOMContentLoaded', () => {
-  const saved = sessionStorage.getItem('adminActiveTab') || 'students';
+  const fromHash = location.hash.replace('#', '');
+  const saved = ADMIN_TABS.includes(fromHash) ? fromHash : (sessionStorage.getItem('adminActiveTab') || 'students');
   switchAdminTab(saved);
 });
 

@@ -86,7 +86,7 @@ async function _addAdminBtn() {
     if (document.getElementById('navHubBtn')) return;
     const hub = document.createElement('a');
     hub.id = 'navHubBtn';
-    hub.href = 'admin-hub.html';
+    hub.href = 'admin.html#tools';
     hub.className = 'btn-outline';
     hub.innerHTML = '<i class="ti ti-tools"></i> مركز الإدارة';
     navBtns.prepend(hub);
