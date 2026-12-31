@@ -51,6 +51,32 @@ jobs:
           } > ~/.ssh/config
           chmod 600 ~/.ssh/config
 
+      # صفحات Next.js (مجلد web/): بتتبني لملفات HTML ثابتة وبتتنسخ فوق الموقع قبل الرفع.
+      # لو البناء فشل بنكمّل بالصفحات القديمة الموجودة في المستودع (النشر ما بيقفش).
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build Next.js pages
+        id: nextbuild
+        continue-on-error: true
+        working-directory: web
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+
+      - name: Copy built pages over the site
+        if: steps.nextbuild.outcome == 'success'
+        run: |
+          set -euo pipefail
+          cp web/out/html/*.html html/
+          rm -rf _next
+          cp -r web/out/_next _next
+
       - name: Deploy with rsync
         run: |
           set -euo pipefail
@@ -62,6 +88,7 @@ jobs:
             --exclude 'COMMITS.sh' \
             --exclude 'deploy-functions.bat' \
             --exclude '.cursor/' \
+            --exclude 'web/' \
             --exclude '.specify/' \
             -e 'ssh' \
             ./ mateen-deploy:/var/www/mateen/

@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+public/css/
+public/js/
+public/libs/
+public/*.png
+public/*.ico
+public/*.jpg
+next-env.d.ts
