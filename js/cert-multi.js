@@ -40,6 +40,7 @@ export function mountMultiCert({ container, db, getStudents, uploadToCloudinary,
 
   let tpl = { imageUrl: '', fields: [], roundDefault: 'none' };
   let activeId = null, dirty = false, counter = 0, busy = false;
+  const picked = new Set();          // الخانات المحددة للمحاذاة
   let examCat = null, examLoading = false;
 
   const students = () => (getStudents() || [])
@@ -70,6 +71,26 @@ export function mountMultiCert({ container, db, getStudents, uploadToCloudinary,
       <div id="mcFields" style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px"></div>
       <button type="button" data-mc="add" style="${BTN}">＋ إضافة خانة</button>
       <span id="mcCount" style="font-size:11px;color:var(--text-mid);margin-right:8px"></span>
+
+      <div style="border:1px dashed var(--border);border-radius:10px;padding:8px 10px;margin:10px 0">
+        <div style="font-size:12px;color:var(--text-mid);margin-bottom:6px">📏 المحاذاة: علّمي مربع ☑ على الخانات اللي عاوزاها تتساوى، وبعدين دوسي الزرار المناسب</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" data-mc="pick-subj" style="${BTN}">☑ كل خانات الدرجات</button>
+          <button type="button" data-mc="pick-none" style="${BTN}">إلغاء التحديد</button>
+          <button type="button" data-mc="al-row" style="${BTN}" title="نفس الارتفاع على الورقة (صف واحد)">⇔ على نفس السطر</button>
+          <button type="button" data-mc="al-col" style="${BTN}" title="نفس الموضع من اليمين لليسار (عمود واحد)">⇕ على نفس العمود</button>
+          <button type="button" data-mc="al-dist" style="${BTN}" title="مسافات متساوية بين الخانات">↔ توزيع متساوي</button>
+          <button type="button" data-mc="al-size" style="${BTN}">▭ توحيد الحجم</button>
+          <button type="button" data-mc="al-font" style="${BTN}">Aa توحيد الخط</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
+          <span style="font-size:11px;color:var(--text-mid)">تحريك الخانة المفعّلة بدقة:</span>
+          <button type="button" data-mc="nudge" data-dx="0" data-dy="-0.2" style="${BTN}">↑</button>
+          <button type="button" data-mc="nudge" data-dx="0" data-dy="0.2" style="${BTN}">↓</button>
+          <button type="button" data-mc="nudge" data-dx="-0.2" data-dy="0" style="${BTN}">←</button>
+          <button type="button" data-mc="nudge" data-dx="0.2" data-dy="0" style="${BTN}">→</button>
+        </div>
+      </div>
 
       <div id="mcImgWrap" style="margin:12px 0"></div>
       <button type="button" data-mc="save" style="${BTN};background:linear-gradient(135deg,#2c1a0e,#5c3d2e);color:#e8c96a;border:none;font-weight:700">حفظ القالب</button>
@@ -158,7 +179,7 @@ export function mountMultiCert({ container, db, getStudents, uploadToCloudinary,
     el.innerHTML = tpl.fields.map((f, i) => `
       <div data-fid="${esc(f.id)}" style="border:1px solid ${f.id === activeId ? '#c9a227' : 'var(--border)'};background:${f.id === activeId ? 'rgba(201,162,39,0.08)' : 'transparent'};border-radius:10px;padding:8px 10px">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong style="font-size:12px;min-width:48px">خانة ${i + 1}</strong>
+          <label style="display:flex;align-items:center;gap:4px;font-size:12px"><input type="checkbox" data-pick="1"${picked.has(f.id) ? ' checked' : ''}><strong style="min-width:40px">خانة ${i + 1}</strong></label>
           ${sourceSelectHtml(f)}
           ${f.source === 'text' ? `<input type="text" data-fld="text" value="${esc(f.text || '')}" placeholder="النص" style="${INP};width:150px">` : ''}
           ${f.source === 'exam' ? examPickerHtml(f) : ''}
@@ -302,6 +323,34 @@ export function mountMultiCert({ container, db, getStudents, uploadToCloudinary,
     status(`✅ اتفحصت ${checked} طالبة، واتصدرلها ${issued} شهادة${noGrades ? ` (${noGrades} بدون درجات)` : ''}${failed ? ` (فشل ${failed})` : ''}`);
   }
 
+  // ───────── محاذاة الخانات المحددة ─────────
+  function alignPicked(act) {
+    const sel = tpl.fields.filter(f => picked.has(f.id) && f.x !== undefined);
+    if (sel.length < 2) { say('علّمي خانتين على الأقل (مربع ☑) واتحدد مكانهم'); return; }
+    const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
+    const r2 = n => +n.toFixed(2);
+    const W = f => f.width || 25, H = f => f.height || 7;
+    if (act === 'al-row') {                          // نفس مركز الارتفاع + نفس الارتفاع
+      const cy = avg(sel.map(f => f.y + H(f) / 2)), h = Math.max(...sel.map(H));
+      sel.forEach(f => { f.height = r2(h); f.y = r2(Math.max(0, cy - h / 2)); });
+    } else if (act === 'al-col') {                   // نفس مركز العرض + نفس العرض
+      const cx = avg(sel.map(f => f.x + W(f) / 2)), w = Math.max(...sel.map(W));
+      sel.forEach(f => { f.width = r2(w); f.x = r2(Math.max(0, cx - w / 2)); });
+    } else if (act === 'al-dist') {                  // مسافات متساوية بين مراكز الخانات (من اليسار لليمين)
+      if (sel.length < 3) { say('التوزيع محتاج 3 خانات على الأقل'); return; }
+      const s = [...sel].sort((a, b) => (a.x + W(a) / 2) - (b.x + W(b) / 2));
+      const c0 = s[0].x + W(s[0]) / 2, c1 = s[s.length - 1].x + W(s[s.length - 1]) / 2, step = (c1 - c0) / (s.length - 1);
+      s.forEach((f, i) => { f.x = r2(Math.max(0, c0 + step * i - W(f) / 2)); });
+    } else if (act === 'al-size') {
+      const w = Math.max(...sel.map(W)), h = Math.max(...sel.map(H));
+      sel.forEach(f => { const cx = f.x + W(f) / 2, cy = f.y + H(f) / 2; f.width = r2(w); f.height = r2(h); f.x = r2(Math.max(0, cx - w / 2)); f.y = r2(Math.max(0, cy - h / 2)); });
+    } else if (act === 'al-font') {
+      const fs = Math.min(...sel.map(f => f.fontSize || 40));
+      sel.forEach(f => { f.fontSize = fs; });
+    } else return;
+    markDirty(); renderFields(); renderImage(); say('✅ اتظبطت المحاذاة — اعملي معاينة وبعدين احفظي القالب');
+  }
+
   // ───────── الأحداث ─────────
   container.addEventListener('click', async e => {
     const b = e.target.closest('[data-mc]'); if (!b) return;
@@ -309,8 +358,15 @@ export function mountMultiCert({ container, db, getStudents, uploadToCloudinary,
     if (act === 'add') {
       if (tpl.fields.length >= MAX_FIELDS) { say(`الحد الأقصى ${MAX_FIELDS} خانة`); return; }
       const id = 'f' + (++counter); tpl.fields.push({ id, source: 'name', fontSize: 40, color: '#000000' }); activeId = id; markDirty(); renderFields(); renderImage();
-    } else if (act === 'del') { tpl.fields = tpl.fields.filter(f => f.id !== fid); if (activeId === fid) activeId = null; markDirty(); renderFields(); renderImage(); }
+    } else if (act === 'del') { picked.delete(fid); tpl.fields = tpl.fields.filter(f => f.id !== fid); if (activeId === fid) activeId = null; markDirty(); renderFields(); renderImage(); }
     else if (act === 'place') { activeId = fid; renderFields(); renderImage(); }   // دايماً بتفعّل الخانة دي (الخانة الجديدة بتبقى مفعّلة أصلاً)
+    else if (act === 'pick-subj') { tpl.fields.forEach(f => { if (/^(subj\||exam)/.test(f.source || '') && f.x !== undefined) picked.add(f.id); }); renderFields(); say(`اتحددت ${picked.size} خانة`); }
+    else if (act === 'pick-none') { picked.clear(); renderFields(); }
+    else if (act === 'nudge') {
+      const f = fieldById(activeId); if (!f || f.x === undefined) { say('فعّلي خانة اتحدد مكانها الأول (دوسي "حددي مكانها")'); return; }
+      f.x = Math.max(0, +(f.x + Number(b.dataset.dx)).toFixed(2)); f.y = Math.max(0, +(f.y + Number(b.dataset.dy)).toFixed(2)); markDirty(); renderImage();
+    }
+    else if (act.startsWith('al-')) alignPicked(act);
     else if (act === 'loadexams') ensureExamCatalog();
     else if (act === 'save') saveTemplate();
     else if (act === 'preview') preview();
@@ -325,6 +381,7 @@ export function mountMultiCert({ container, db, getStudents, uploadToCloudinary,
   container.addEventListener('change', e => {
     const el = e.target;
     if (el.id === 'mcRoundDefault') { tpl.roundDefault = el.value; markDirty(); return; }
+    if (el.dataset.pick) { const id = el.closest('[data-fid]')?.dataset.fid; if (id) { el.checked ? picked.add(id) : picked.delete(id); } return; }
     const fld = el.dataset.fld, fid = el.closest('[data-fid]')?.dataset.fid;
     if (!fld || !fid) return;
     const f = fieldById(fid); if (!f) return;
