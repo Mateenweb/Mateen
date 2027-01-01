@@ -1,1 +1,0 @@
-renderNav('library.html')
